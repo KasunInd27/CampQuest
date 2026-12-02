@@ -9,6 +9,7 @@ node_modules/
 # ------------------------------
 .env
 .env.*
+!.env.example
 camp-quest-back-end/.env
 camp-quest-front-end/.env
 
@@ -47,6 +48,9 @@ Thumbs.db
 # ------------------------------
 uploads/
 camp-quest-back-end/uploads/
+# Private customer documents (payment slips) — never commit
+private-uploads/
+camp-quest-back-end/private-uploads/
 
 # ------------------------------
 # Misc
