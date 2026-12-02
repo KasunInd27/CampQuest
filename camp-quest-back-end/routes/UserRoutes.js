@@ -1,8 +1,8 @@
 // routes/UserRoutes.js
 import express from 'express';
-import { 
-  updateProfile, 
-  updatePassword, 
+import {
+  updateProfile,
+  updatePassword,
   deleteAccount,
   searchUsers,
   getUserStats,
@@ -14,27 +14,28 @@ import {
   verifyOTP,
   resetPassword
 } from '../controllers/UserController.js';
-import { protect } from '../middleware/auth-middleware.js';
+import { protect, adminOnly } from '../middleware/auth-middleware.js';
+import { otpRequestLimiter, otpVerifyLimiter } from '../middleware/rateLimiters.js';
+import { validateObjectIdParams } from '../middleware/validate.js';
 
 const router = express.Router();
 
-// Public routes (no authentication required)
-router.post('/forgot-password', forgotPassword);
-router.post('/verify-otp', verifyOTP);
-router.post('/reset-password', resetPassword);
+// Public routes (no authentication required, rate limited)
+router.post('/forgot-password', otpRequestLimiter, forgotPassword);
+router.post('/verify-otp', otpVerifyLimiter, verifyOTP);
+router.post('/reset-password', otpVerifyLimiter, resetPassword);
 
-// Protected routes (authentication required)
-router.use(protect); // Apply authentication middleware to all routes below
+// Authenticated user — own account only (user id always comes from the token)
+router.put('/profile', protect, updateProfile);
+router.put('/password', protect, updatePassword);
+router.delete('/account', protect, deleteAccount);
 
-router.put('/profile', updateProfile);
-router.put('/password', updatePassword);
-router.delete('/account', deleteAccount);
-router.get('/search', searchUsers);
-
-router.get('/', getAllUsers);
-router.get('/stats', getUserStats);
-router.get('/:id', getUserById);
-router.put('/:id/role', updateUserRole);
-router.delete('/:id', deleteUser);
+// Admin-only user management
+router.get('/search', protect, adminOnly, searchUsers);
+router.get('/stats', protect, adminOnly, getUserStats);
+router.get('/', protect, adminOnly, getAllUsers);
+router.get('/:id', protect, adminOnly, validateObjectIdParams('id'), getUserById);
+router.put('/:id/role', protect, adminOnly, validateObjectIdParams('id'), updateUserRole);
+router.delete('/:id', protect, adminOnly, validateObjectIdParams('id'), deleteUser);
 
 export default router;

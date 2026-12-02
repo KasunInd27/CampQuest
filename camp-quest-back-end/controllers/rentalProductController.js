@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import asyncHandler from 'express-async-handler';
 import fs from 'fs';
 import path from 'path';
+import { escapeRegex } from '../middleware/validate.js';
 
 // @desc    Get all rental products
 // @route   GET /api/rental-products
@@ -15,9 +16,9 @@ export const getRentalProducts = asyncHandler(async (req, res) => {
 
   if (search) {
     query.$or = [
-      { name: { $regex: search, $options: 'i' } },
-      { description: { $regex: search, $options: 'i' } },
-      { brand: { $regex: search, $options: 'i' } }
+      { name: { $regex: escapeRegex(String(search).slice(0, 100)), $options: 'i' } },
+      { description: { $regex: escapeRegex(String(search).slice(0, 100)), $options: 'i' } },
+      { brand: { $regex: escapeRegex(String(search).slice(0, 100)), $options: 'i' } }
     ];
   }
 
@@ -38,7 +39,7 @@ export const getRentalProducts = asyncHandler(async (req, res) => {
   try {
     const products = await RentalProduct.find(query)
       .populate('category', 'name')
-      .populate('createdBy', 'name email')
+      .populate('createdBy', 'name')
       .sort({ createdAt: -1 })
       .limit(limit * 1)
       .skip((page - 1) * limit);
@@ -87,7 +88,7 @@ export const getRentalProduct = asyncHandler(async (req, res) => {
 
     const product = await RentalProduct.findById(req.params.id)
       .populate('category', 'name')
-      .populate('createdBy', 'name email');
+      .populate('createdBy', 'name');
 
     if (!product) {
       return res.status(404).json({

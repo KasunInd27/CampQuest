@@ -1,9 +1,24 @@
 import Feedback from '../models/Feedback.js';
+import { asString, safeRegex, parsePagination } from '../middleware/validate.js';
+
+const FEEDBACK_CATEGORIES = ['service', 'equipment', 'website', 'staff', 'pricing', 'suggestion'];
+
+// Anonymous feedback must not reveal who wrote it, even to admins.
+const anonymize = (doc) => {
+  const feedback = doc.toObject ? doc.toObject() : { ...doc };
+  if (feedback.isAnonymous) {
+    feedback.user = { name: 'Anonymous User' };
+  }
+  return feedback;
+};
 
 // Create new feedback
 export const createFeedback = async (req, res) => {
   try {
-    const { subject, category, rating, message, isAnonymous } = req.body;
+    const { rating, isAnonymous } = req.body;
+    const subject = asString(req.body.subject);
+    const category = asString(req.body.category);
+    const message = asString(req.body.message);
     
     const feedback = await Feedback.create({
       user: req.user._id,
@@ -11,7 +26,7 @@ export const createFeedback = async (req, res) => {
       category,
       rating,
       message,
-      isAnonymous: isAnonymous || false
+      isAnonymous: isAnonymous === true
     });
     
     res.status(201).json({
@@ -49,37 +64,38 @@ export const getUserFeedback = async (req, res) => {
 // Get all feedback (Admin) with filters and search
 export const getAllFeedback = async (req, res) => {
   try {
-    const { category, rating, search, page = 1, limit = 10 } = req.query;
+    const category = asString(req.query.category);
+    const rating = asString(req.query.rating);
+    const searchRegex = safeRegex(req.query.search);
+    const { page, limit, skip } = parsePagination(req.query);
     
     // Build filter query
     let query = {};
     
     // Category filter
-    if (category && category !== 'all') {
+    if (FEEDBACK_CATEGORIES.includes(category)) {
       query.category = category;
     }
     
     // Rating filter
-    if (rating && rating !== 'all') {
-      query.rating = parseInt(rating);
+    const ratingNumber = parseInt(rating, 10);
+    if (ratingNumber >= 1 && ratingNumber <= 5) {
+      query.rating = ratingNumber;
     }
     
     // Search filter (search in subject and message)
-    if (search && search.trim() !== '') {
+    if (searchRegex) {
       query.$or = [
-        { subject: { $regex: search, $options: 'i' } },
-        { message: { $regex: search, $options: 'i' } }
+        { subject: searchRegex },
+        { message: searchRegex }
       ];
     }
     
-    // Pagination
-    const skip = (parseInt(page) - 1) * parseInt(limit);
-    
-    const feedback = await Feedback.find(query)
+    const feedback = (await Feedback.find(query)
       .sort({ createdAt: -1 })
       .skip(skip)
-      .limit(parseInt(limit))
-      .populate('user', 'name email');
+      .limit(limit)
+      .populate('user', 'name email')).map(anonymize);
     
     const total = await Feedback.countDocuments(query);
     
@@ -88,8 +104,8 @@ export const getAllFeedback = async (req, res) => {
       feedback,
       pagination: {
         total,
-        page: parseInt(page),
-        pages: Math.ceil(total / parseInt(limit))
+        page,
+        pages: Math.ceil(total / limit)
       }
     });
   } catch (error) {

@@ -15,13 +15,13 @@ const ResetPassword = () => {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const email = location.state?.email;
-  const otp = location.state?.otp;
+  const resetToken = location.state?.resetToken;
 
   useEffect(() => {
-    if (!email || !otp) {
+    if (!email || !resetToken) {
       navigate('/forgot-password');
     }
-  }, [email, otp, navigate]);
+  }, [email, resetToken, navigate]);
 
   const formik = useFormik({
     initialValues: {
@@ -34,7 +34,7 @@ const ResetPassword = () => {
       try {
         const response = await axios.post('/users/reset-password', {
           email,
-          otp,
+          resetToken,
           newPassword: values.newPassword
         });
 

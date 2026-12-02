@@ -100,6 +100,10 @@ const UserDashboard = () => {
           newPassword: values.newPassword
         })
         if (data.success) {
+          // The server revokes older sessions on password change and issues a new token.
+          if (data.token) {
+            localStorage.setItem('token', data.token)
+          }
           toast.success('Password updated successfully')
           resetForm()
         }

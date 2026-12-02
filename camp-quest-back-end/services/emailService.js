@@ -1,18 +1,10 @@
 // services/emailService.js
-import nodemailer from 'nodemailer';
+import { getTransporter, getFromAddress } from '../config/mailer.js';
 
-// Create transporter
-const createTransporter = () => {
-  return nodemailer.createTransport({
-    host: process.env.SMTP_HOST || 'smtp.gmail.com',
-    port: process.env.SMTP_PORT || 587,
-    secure: false, // true for 465, false for other ports
-    auth: {
-      user: process.env.SMTP_USER || 'campquest512@gmail.com', // Your email
-      pass: process.env.SMTP_PASS || '***REMOVED***'  // Your email password or app password
-    }
-  });
-};
+const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Credentials come only from SMTP_USER / SMTP_PASS (see config/mailer.js).
+const createTransporter = () => getTransporter();
 
 // Send OTP email
 export const sendOTPEmail = async (email, otp, name) => {
@@ -22,7 +14,7 @@ export const sendOTPEmail = async (email, otp, name) => {
     const mailOptions = {
       from: {
         name: 'CampQuest',
-        address: process.env.SMTP_USER
+        address: getFromAddress()
       },
       to: email,
       subject: 'Password Reset OTP',
@@ -50,7 +42,7 @@ export const sendOTPEmail = async (email, otp, name) => {
               <h1>Password Reset Request</h1>
             </div>
             
-            <p>Hello ${name},</p>
+            <p>Hello ${escapeHtml(name)},</p>
             
             <p>We received a request to reset your password. Use the OTP code below to proceed with resetting your password:</p>
             
@@ -77,7 +69,7 @@ export const sendOTPEmail = async (email, otp, name) => {
     };
 
     const result = await transporter.sendMail(mailOptions);
-    console.log('OTP email sent successfully:', result.messageId);
+    // Never log the OTP or the recipient's message body.
     return { success: true, messageId: result.messageId };
   } catch (error) {
     console.error('Error sending OTP email:', error);
@@ -93,7 +85,7 @@ export const sendPasswordResetConfirmation = async (email, name) => {
     const mailOptions = {
       from: {
         name: 'CampQuest',
-        address: process.env.SMTP_USER
+        address: getFromAddress()
       },
       to: email,
       subject: 'Password Reset Successful',
@@ -119,7 +111,7 @@ export const sendPasswordResetConfirmation = async (email, name) => {
               <h1>Password Reset Successful</h1>
             </div>
             
-            <p>Hello ${name},</p>
+            <p>Hello ${escapeHtml(name)},</p>
             
             <div class="success-box">
               <h2>✅ Password Reset Complete</h2>

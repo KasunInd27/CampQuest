@@ -1,6 +1,7 @@
 // controllers/categoryController.js
 import Category from '../models/Category.js';
 import asyncHandler from 'express-async-handler';
+import { escapeRegex } from '../middleware/validate.js';
 
 // @desc    Get all categories
 // @route   GET /api/categories
@@ -13,8 +14,8 @@ export const getCategories = asyncHandler(async (req, res) => {
   
   if (search) {
     query.$or = [
-      { name: { $regex: search, $options: 'i' } },
-      { description: { $regex: search, $options: 'i' } }
+      { name: { $regex: escapeRegex(String(search).slice(0, 100)), $options: 'i' } },
+      { description: { $regex: escapeRegex(String(search).slice(0, 100)), $options: 'i' } }
     ];
   }
   
@@ -24,7 +25,7 @@ export const getCategories = asyncHandler(async (req, res) => {
 
   try {
     const categories = await Category.find(query)
-      .populate('createdBy', 'name email') // Fixed: Proper populate syntax
+      .populate('createdBy', 'name') // Fixed: Proper populate syntax
       .sort({ createdAt: -1 })
       .limit(limit * 1)
       .skip((page - 1) * limit);
@@ -56,7 +57,7 @@ export const getCategories = asyncHandler(async (req, res) => {
 export const getCategory = asyncHandler(async (req, res) => {
   try {
     const category = await Category.findById(req.params.id)
-      .populate('createdBy', 'name email'); // Fixed: Proper populate syntax
+      .populate('createdBy', 'name'); // Fixed: Proper populate syntax
 
     if (!category) {
       return res.status(404).json({
@@ -96,7 +97,7 @@ export const createCategory = asyncHandler(async (req, res) => {
 
     // Check if category already exists
     const existingCategory = await Category.findOne({ 
-      name: { $regex: new RegExp(`^${name.trim()}$`, 'i') } 
+      name: { $regex: new RegExp(`^${escapeRegex(String(name).trim())}$`, 'i') } 
     });
 
     if (existingCategory) {
@@ -163,7 +164,7 @@ export const updateCategory = asyncHandler(async (req, res) => {
     // Check if new name conflicts with existing category
     if (name && name.trim() !== category.name) {
       const existingCategory = await Category.findOne({ 
-        name: { $regex: new RegExp(`^${name.trim()}$`, 'i') },
+        name: { $regex: new RegExp(`^${escapeRegex(String(name).trim())}$`, 'i') },
         _id: { $ne: req.params.id }
       });
 

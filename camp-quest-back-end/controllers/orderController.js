@@ -4,22 +4,26 @@ import User from '../models/User.js';
 import SalesProduct from '../models/SalesProduct.js';
 import RentalProduct from '../models/RentalProduct.js';
 import mongoose from 'mongoose';
-import nodemailer from 'nodemailer';
+import path from 'path';
+import fs from 'fs';
+import { getTransporter, getFromAddress, isMailConfigured } from '../config/mailer.js';
+import { buildOrderFromRequest, OrderValidationError } from '../services/orderPricing.js';
+import { asString, isValidObjectId, safeRegex, parsePagination } from '../middleware/validate.js';
+import { PAYMENT_SLIP_DIR, LEGACY_PAYMENT_SLIP_DIR, savePaymentSlip } from '../middleware/paymentSlipUpload.js';
+import logger from '../utils/logger.js';
 
-// Email configuration (you should move this to environment variables)
-const transporter = nodemailer.createTransport({
-  host: process.env.SMTP_HOST || 'smtp.gmail.com',
-  port: process.env.SMTP_PORT || 587,
-  secure: false,
-  auth: {
-    user: process.env.SMTP_USER || 'campquest512@gmail.com', // Your email
-    pass: process.env.SMTP_PASS || '***REMOVED***'
-  }
-});
+const ORDER_STATUSES = ['pending', 'processing', 'shipped', 'delivered', 'completed', 'cancelled', 'returned'];
+const PAYMENT_STATUSES = ['pending', 'verification_pending', 'completed', 'failed', 'refunded'];
+const PRIORITIES = ['low', 'medium', 'high', 'urgent'];
 
 // Helper function to send low stock alerts
 const sendLowStockAlert = async (product, productType, currentStock) => {
   try {
+    if (!isMailConfigured()) {
+      logger.warn('Low stock alert skipped: email is not configured', { product: product.name });
+      return;
+    }
+
     // Get all admin users
     const adminUsers = await User.find({ role: 'admin' }, 'email name');
 
@@ -31,7 +35,7 @@ const sendLowStockAlert = async (product, productType, currentStock) => {
     const adminEmails = adminUsers.map(admin => admin.email);
 
     const mailOptions = {
-      from: process.env.SMTP_EMAIL,
+      from: getFromAddress(),
       to: adminEmails.join(','),
       subject: `🚨 Low Stock Alert - ${product.name}`,
       html: `
@@ -53,221 +57,77 @@ const sendLowStockAlert = async (product, productType, currentStock) => {
       `
     };
 
-    await transporter.sendMail(mailOptions);
+    await getTransporter().sendMail(mailOptions);
     console.log(`Low stock alert sent for ${productType}: ${product.name}`);
   } catch (error) {
     console.error('Error sending low stock alert:', error);
   }
 };
 
-// Helper function to update product quantities
-const updateProductQuantities = async (items) => {
-  const updates = [];
-  const lowStockAlerts = [];
-
-  for (const item of items) {
-    try {
-      let product;
-      let productType;
-      let quantityField;
-      let Model;
-
-      // Determine if it's a sales, rental or package
-      if (item.type === 'package') {
-        continue; // No quantity to update for packages
-      } else if (item.type === 'rental' || item.rentalDays > 0) {
-        Model = RentalProduct;
-        productType = 'rental';
-        quantityField = 'availableQuantity';
-      } else {
-        Model = SalesProduct;
-        productType = 'sales';
-        quantityField = 'stock';
-      }
-
-      // Find the product
-      product = await Model.findById(item.product);
-
-      if (!product) {
-        console.error(`Product not found: ${item.product}`);
-        continue;
-      }
-
-      // Calculate new quantity
-      const currentQuantity = product[quantityField];
-      const newQuantity = Math.max(0, currentQuantity - item.quantity);
-
-      // Update the product
-      const updateResult = await Model.findByIdAndUpdate(
-        item.product,
-        { [quantityField]: newQuantity },
-        { new: true }
-      );
-
-      updates.push({
-        productId: item.product,
-        productName: product.name,
-        productType,
-        oldQuantity: currentQuantity,
-        newQuantity,
-        quantityReduced: item.quantity
-      });
-
-      // Check if stock is low and add to alert queue
-      if (newQuantity <= 5 && newQuantity < currentQuantity) {
-        lowStockAlerts.push({
-          product: updateResult,
-          productType,
-          currentStock: newQuantity
-        });
-      }
-
-      console.log(`Updated ${productType} product ${product.name}: ${currentQuantity} -> ${newQuantity}`);
-    } catch (error) {
-      console.error(`Error updating product ${item.product}:`, error);
-    }
-  }
-
-  // Send low stock alerts
-  for (const alert of lowStockAlerts) {
-    await sendLowStockAlert(alert.product, alert.productType, alert.currentStock);
-  }
-
-  return updates;
-};
-
-// Updated createOrder function
+// Create order — every amount is recalculated on the server (services/orderPricing.js).
 export const createOrder = async (req, res) => {
+  if (!req.user || !req.user._id) {
+    return res.status(401).json({
+      success: false,
+      message: 'Authentication required to place an order'
+    });
+  }
+
   const session = await mongoose.startSession();
   session.startTransaction();
 
   try {
-    const orderData = req.body;
+    const { orderData, stockReservations, clientTotal } = await buildOrderFromRequest(req.body, req.user, session);
 
-    // Validate required fields
-    if (!orderData.customer || !orderData.items || !orderData.totalAmount) {
-      await session.abortTransaction();
-      return res.status(400).json({
-        success: false,
-        message: 'Missing required order data'
-      });
-    }
-
-    // Force customer.userId to be the authenticated user ID for security and persistence
-    if (!req.user || !req.user._id) {
-      await session.abortTransaction();
-      return res.status(401).json({
-        success: false,
-        message: 'Authentication required to place an order'
-      });
-    }
-
-    // Always override any userId coming from the client
-    orderData.customer = {
-      ...(orderData.customer || {}),
-      userId: req.user._id
-    };
-
-    // Validate stock availability before creating order
-    for (const item of orderData.items) {
-      // Skip package items - they don't have stock tracking
-      if (item.type === 'package') {
-        continue;
-      }
-
-      let product;
-      let quantityField;
-      let Model;
-
-      if (item.type === 'rental' || item.rentalDays > 0) {
-        Model = RentalProduct;
-        quantityField = 'availableQuantity';
-      } else {
-        Model = SalesProduct;
-        quantityField = 'stock';
-      }
-
-      product = await Model.findById(item.product).session(session);
-
-      if (!product) {
-        await session.abortTransaction();
-        return res.status(400).json({
-          success: false,
-          message: `Product not found: ${item.product}`
-        });
-      }
-
-      if (product[quantityField] < item.quantity) {
-        await session.abortTransaction();
-        return res.status(400).json({
-          success: false,
-          message: `Insufficient stock for ${product.name}. Available: ${product[quantityField]}, Requested: ${item.quantity}`
-        });
-      }
-    }
-
-    // Determine order type if not provided
-    let orderType = orderData.orderType;
-    if (!orderType) {
-      const hasPackageItems = orderData.items.some(item => item.type === 'package');
-      const hasRentalItems = orderData.items.some(item =>
-        item.type === 'rental' || item.rentalDays > 0
+    // Reserve stock atomically: the decrement only succeeds if enough units remain,
+    // so two concurrent orders cannot both take the last item.
+    const lowStockAlerts = [];
+    for (const reservation of stockReservations) {
+      const updated = await reservation.Model.findOneAndUpdate(
+        { _id: reservation.productId, [reservation.field]: { $gte: reservation.quantity } },
+        { $inc: { [reservation.field]: -reservation.quantity } },
+        { new: true, session }
       );
 
-      if (hasPackageItems) {
-        orderType = 'package';
-      } else {
-        orderType = hasRentalItems ? 'rental' : 'sales';
+      if (!updated) {
+        throw new OrderValidationError(`Insufficient stock for ${reservation.name}`);
+      }
+
+      if (updated[reservation.field] <= 5) {
+        lowStockAlerts.push({ product: updated, productType: reservation.productType, currentStock: updated[reservation.field] });
       }
     }
 
-    // Create the order with proper customer userId and orderType
-    const order = new Order({
-      orderType,
-      customer: {
-        ...orderData.customer,
-        userId: new mongoose.Types.ObjectId(orderData.customer.userId)
-      },
-      deliveryAddress: orderData.deliveryAddress,
-      items: orderData.items,
-      totalAmount: orderData.totalAmount,
-      tax: orderData.tax || orderData.totalAmount * 0.08,
-      shippingCost: orderData.shippingCost || 0,
-      paymentDetails: orderData.paymentDetails,
-      paymentStatus: orderData.paymentStatus || 'pending',
-      status: 'pending',
-      priority: orderData.priority || 'medium',
-      notes: orderData.notes || '',
-      adminNotes: orderData.adminNotes || '',
-      // Add rental details if it's a rental or package order
-      ...((orderType === 'rental' || orderType === 'package') && orderData.rentalDetails && {
-        rentalDetails: orderData.rentalDetails
-      })
-    });
-
+    const order = new Order(orderData);
     await order.save({ session });
-
-    // Update product quantities and send alerts (outside transaction for email)
     await session.commitTransaction();
 
-    // Update quantities and send alerts (this happens after successful order creation)
-    const quantityUpdates = await updateProductQuantities(orderData.items);
+    if (clientTotal !== undefined && Math.abs(clientTotal - order.totalAmount) > 0.01) {
+      logger.warn('Client-submitted order total ignored', {
+        orderId: order._id.toString(),
+        userId: req.user._id.toString()
+      });
+    }
 
-    console.log('Order created successfully with orderType:', order.orderType);
-    console.log('Quantity updates:', quantityUpdates);
+    // Emails are sent after the commit so a mail failure cannot roll back the order.
+    for (const alert of lowStockAlerts) {
+      await sendLowStockAlert(alert.product, alert.productType, alert.currentStock);
+    }
 
     res.status(201).json({
       success: true,
       message: 'Order created successfully',
-      data: order,
-      quantityUpdates // Include info about quantity changes
+      data: order
     });
   } catch (error) {
-    await session.abortTransaction();
-    console.error('Order creation error:', error);
+    if (session.inTransaction()) await session.abortTransaction();
+    if (error instanceof OrderValidationError) {
+      return res.status(error.statusCode).json({ success: false, message: error.message });
+    }
+    logger.error('Order creation error', { error });
     res.status(400).json({
       success: false,
-      message: error.message || 'Failed to create order'
+      message: 'Failed to create order'
     });
   } finally {
     session.endSession();
@@ -280,6 +140,8 @@ const restoreProductQuantities = async (items) => {
 
   for (const item of items) {
     try {
+      if (item.type === 'package') continue; // Packages have no tracked stock
+
       let Model;
       let quantityField;
 
@@ -291,32 +153,25 @@ const restoreProductQuantities = async (items) => {
         quantityField = 'stock';
       }
 
-      const product = await Model.findById(item.product);
+      const product = await Model.findByIdAndUpdate(
+        item.product,
+        { $inc: { [quantityField]: item.quantity } },
+        { new: true }
+      );
 
       if (!product) {
-        console.error(`Product not found for restoration: ${item.product}`);
+        logger.warn('Product not found for stock restoration', { productId: String(item.product) });
         continue;
       }
-
-      const currentQuantity = product[quantityField];
-      const newQuantity = currentQuantity + item.quantity;
-
-      await Model.findByIdAndUpdate(
-        item.product,
-        { [quantityField]: newQuantity }
-      );
 
       restorations.push({
         productId: item.product,
         productName: product.name,
-        oldQuantity: currentQuantity,
-        newQuantity,
+        newQuantity: product[quantityField],
         quantityRestored: item.quantity
       });
-
-      console.log(`Restored stock for ${product.name}: ${currentQuantity} -> ${newQuantity}`);
     } catch (error) {
-      console.error(`Error restoring product ${item.product}:`, error);
+      logger.error('Error restoring product stock', { productId: String(item.product), error });
     }
   }
 
@@ -476,11 +331,9 @@ export const getUserOrders = async (req, res) => {
       ]
     };
 
-    if (status && status !== 'all') {
+    if (ORDER_STATUSES.includes(asString(status))) {
       query.status = status;
     }
-
-    console.log('Query:', JSON.stringify(query, null, 2));
 
     const orders = await Order.find(query)
       .populate('items.product')
@@ -501,7 +354,7 @@ export const getUserOrders = async (req, res) => {
     console.error('Error in getUserOrders:', error);
     res.status(500).json({
       success: false,
-      message: 'Internal server error: ' + error.message
+      message: 'Internal server error'
     });
   }
 };
@@ -517,8 +370,6 @@ export const getUserOrderStats = async (req, res) => {
         message: 'User ID is required'
       });
     }
-
-    console.log('Getting stats for user:', userId);
 
     // Validate userId is a valid ObjectId
     if (!mongoose.Types.ObjectId.isValid(userId)) {
@@ -594,7 +445,7 @@ export const getUserOrderStats = async (req, res) => {
     console.error('Error in getUserOrderStats:', error);
     res.status(500).json({
       success: false,
-      message: 'Internal server error: ' + error.message
+      message: 'Internal server error'
     });
   }
 };
@@ -645,7 +496,7 @@ export const getUserOrder = async (req, res) => {
     console.error('Error in getUserOrder:', error);
     res.status(500).json({
       success: false,
-      message: 'Internal server error: ' + error.message
+      message: 'Internal server error'
     });
   }
 };
@@ -719,14 +570,23 @@ export const updateOrderDeliveryDetails = async (req, res) => {
       });
     }
 
+    // Only contact and delivery fields may be changed by the customer.
+    const update = {};
+    if (deliveryAddress && typeof deliveryAddress === 'object') {
+      for (const field of ['address', 'city', 'state', 'postalCode', 'country']) {
+        const value = asString(deliveryAddress[field]);
+        if (value !== undefined) update[`deliveryAddress.${field}`] = value.trim().slice(0, 300);
+      }
+    }
+    const name = asString(customer?.name);
+    const phone = asString(customer?.phone);
+    if (name) update['customer.name'] = name.trim().slice(0, 100);
+    if (phone) update['customer.phone'] = phone.trim().slice(0, 30);
+
     // Update order
     const updatedOrder = await Order.findByIdAndUpdate(
       id,
-      {
-        deliveryAddress,
-        'customer.name': customer.name,
-        'customer.phone': customer.phone
-      },
+      update,
       { new: true, runValidators: true }
     ).populate('items.product');
 
@@ -746,10 +606,11 @@ export const updateOrderDeliveryDetails = async (req, res) => {
 // Admin functions remain the same...
 export const getOrders = async (req, res) => {
   try {
-    const { page = 1, limit = 10, status } = req.query;
+    const { page, limit, skip } = parsePagination(req.query);
+    const status = asString(req.query.status);
 
     let query = {};
-    if (status && status !== 'all') {
+    if (ORDER_STATUSES.includes(status)) {
       query.status = status;
     }
 
@@ -757,8 +618,8 @@ export const getOrders = async (req, res) => {
       .populate('items.product')
       .populate('customer.userId', 'name email')
       .sort({ createdAt: -1 })
-      .limit(limit * 1)
-      .skip((page - 1) * limit);
+      .limit(limit)
+      .skip(skip);
 
     const total = await Order.countDocuments(query);
 
@@ -819,11 +680,22 @@ export const getOrder = async (req, res) => {
 export const updateOrderStatus = async (req, res) => {
   try {
     const { id } = req.params;
-    const { status, trackingNumber, notes } = req.body;
+    const status = asString(req.body.status);
+    const trackingNumber = asString(req.body.trackingNumber);
+    const notes = asString(req.body.notes);
+
+    if (status !== undefined && !ORDER_STATUSES.includes(status)) {
+      return res.status(400).json({ success: false, message: 'Invalid order status' });
+    }
+
+    const update = {};
+    if (status !== undefined) update.status = status;
+    if (trackingNumber !== undefined) update.trackingNumber = trackingNumber;
+    if (notes !== undefined) update.notes = notes;
 
     const order = await Order.findByIdAndUpdate(
       id,
-      { status, trackingNumber, notes },
+      update,
       { new: true, runValidators: true }
     ).populate('items.product');
 
@@ -886,52 +758,49 @@ export const getOrderStats = async (req, res) => {
 // controllers/orderController.js - Update getAdminOrders function
 export const getAdminOrders = async (req, res) => {
   try {
-    const {
-      page = 1,
-      limit = 10,
-      status,
-      orderType,
-      priority,
-      startDate,
-      endDate,
-      search
-    } = req.query;
+    const { page, limit, skip } = parsePagination(req.query);
+    const status = asString(req.query.status);
+    const orderType = asString(req.query.orderType);
+    const priority = asString(req.query.priority);
+    const startDate = asString(req.query.startDate);
+    const endDate = asString(req.query.endDate);
+    const searchRegex = safeRegex(req.query.search);
 
     let query = {};
 
     // Filter by order type (rental/sales/package)
     // When fetching rental orders, also include package orders
-    if (orderType && orderType !== 'all') {
-      if (orderType === 'rental') {
-        query.orderType = { $in: ['rental', 'package'] };
-      } else {
-        query.orderType = orderType;
-      }
+    if (orderType === 'rental') {
+      query.orderType = { $in: ['rental', 'package'] };
+    } else if (['sales', 'package'].includes(orderType)) {
+      query.orderType = orderType;
     }
 
     // Filter by status
-    if (status && status !== 'all') {
+    if (ORDER_STATUSES.includes(status)) {
       query.status = status;
     }
 
     // Filter by priority
-    if (priority && priority !== 'all') {
+    if (PRIORITIES.includes(priority)) {
       query.priority = priority;
     }
 
     // Date range filter
-    if (startDate || endDate) {
+    const start = startDate ? new Date(startDate) : null;
+    const end = endDate ? new Date(endDate) : null;
+    if ((start && !Number.isNaN(start.getTime())) || (end && !Number.isNaN(end.getTime()))) {
       query.createdAt = {};
-      if (startDate) query.createdAt.$gte = new Date(startDate);
-      if (endDate) query.createdAt.$lte = new Date(endDate);
+      if (start && !Number.isNaN(start.getTime())) query.createdAt.$gte = start;
+      if (end && !Number.isNaN(end.getTime())) query.createdAt.$lte = end;
     }
 
-    // Search filter
-    if (search) {
+    // Search filter (user input is regex-escaped)
+    if (searchRegex) {
       query.$or = [
-        { orderNumber: { $regex: search, $options: 'i' } },
-        { 'customer.name': { $regex: search, $options: 'i' } },
-        { 'customer.email': { $regex: search, $options: 'i' } }
+        { orderNumber: searchRegex },
+        { 'customer.name': searchRegex },
+        { 'customer.email': searchRegex }
       ];
     }
 
@@ -939,12 +808,10 @@ export const getAdminOrders = async (req, res) => {
       .populate('items.product')
       .populate('customer.userId', 'name email')
       .sort({ createdAt: -1 })
-      .limit(limit * 1)
-      .skip((page - 1) * limit);
+      .limit(limit)
+      .skip(skip);
 
     const total = await Order.countDocuments(query);
-
-    console.log(`Found ${orders.length} orders of type ${orderType || 'all'}`);
 
     res.json({
       success: true,
@@ -965,15 +832,13 @@ export const getAdminOrders = async (req, res) => {
 // Get admin order statistics
 export const getAdminOrderStats = async (req, res) => {
   try {
-    const { orderType } = req.query;
+    const orderType = asString(req.query.orderType);
 
     let matchQuery = {};
-    if (orderType && orderType !== 'all') {
-      if (orderType === 'rental') {
-        matchQuery.orderType = { $in: ['rental', 'package'] };
-      } else {
-        matchQuery.orderType = orderType;
-      }
+    if (orderType === 'rental') {
+      matchQuery.orderType = { $in: ['rental', 'package'] };
+    } else if (['sales', 'package'].includes(orderType)) {
+      matchQuery.orderType = orderType;
     }
 
     // Get status breakdown
@@ -1046,14 +911,23 @@ export const getAdminOrderStats = async (req, res) => {
 export const updateAdminOrder = async (req, res) => {
   try {
     const { id } = req.params;
-    const {
-      status,
-      trackingNumber,
-      notes,
-      adminNotes,
-      priority,
-      paymentStatus
-    } = req.body;
+    // Explicit allowlist: customer identity, items and amounts can never be changed here.
+    const status = asString(req.body.status);
+    const trackingNumber = asString(req.body.trackingNumber);
+    const notes = asString(req.body.notes);
+    const adminNotes = asString(req.body.adminNotes);
+    const priority = asString(req.body.priority);
+    const paymentStatus = asString(req.body.paymentStatus);
+
+    if (status && !ORDER_STATUSES.includes(status)) {
+      return res.status(400).json({ success: false, message: 'Invalid order status' });
+    }
+    if (priority && !PRIORITIES.includes(priority)) {
+      return res.status(400).json({ success: false, message: 'Invalid priority' });
+    }
+    if (paymentStatus && !PAYMENT_STATUSES.includes(paymentStatus)) {
+      return res.status(400).json({ success: false, message: 'Invalid payment status' });
+    }
 
     const updateData = {};
     if (status) updateData.status = status;
@@ -1061,6 +935,7 @@ export const updateAdminOrder = async (req, res) => {
     if (notes) updateData.notes = notes;
     if (adminNotes) updateData.adminNotes = adminNotes;
     if (priority) updateData.priority = priority;
+    // Payment status changes are admin-only (this route is behind protect + adminOnly).
     if (paymentStatus) updateData.paymentStatus = paymentStatus;
 
     const order = await Order.findByIdAndUpdate(
@@ -1127,9 +1002,34 @@ export const bulkUpdateOrders = async (req, res) => {
       });
     }
 
+    if (orderIds.length > 200 || !orderIds.every(isValidObjectId)) {
+      return res.status(400).json({ success: false, message: 'Invalid order IDs' });
+    }
+
+    // Bulk actions in the admin UI only change status or priority.
+    const update = {};
+    const status = asString(updateData?.status);
+    const priority = asString(updateData?.priority);
+    if (status !== undefined) {
+      if (!ORDER_STATUSES.includes(status)) {
+        return res.status(400).json({ success: false, message: 'Invalid order status' });
+      }
+      update.status = status;
+    }
+    if (priority !== undefined) {
+      if (!PRIORITIES.includes(priority)) {
+        return res.status(400).json({ success: false, message: 'Invalid priority' });
+      }
+      update.priority = priority;
+    }
+    if (Object.keys(update).length === 0) {
+      return res.status(400).json({ success: false, message: 'Only status or priority can be bulk updated' });
+    }
+
     const result = await Order.updateMany(
       { _id: { $in: orderIds } },
-      updateData
+      { $set: update },
+      { runValidators: true }
     );
 
     res.json({
@@ -1145,12 +1045,13 @@ export const bulkUpdateOrders = async (req, res) => {
   }
 };
 
-// Upload Payment Slip
+// Upload Payment Slip (order owner only). The file has already been validated by
+// middleware/paymentSlipUpload.js (size, MIME type and file signature).
 export const uploadSlip = async (req, res) => {
   try {
     const { id } = req.params;
 
-    if (!req.file) {
+    if (!req.file || !req.paymentSlipType) {
       return res.status(400).json({
         success: false,
         message: 'No file uploaded'
@@ -1172,13 +1073,26 @@ export const uploadSlip = async (req, res) => {
       });
     }
 
-    // Update order with slip details
+    if (order.status === 'cancelled' || ['completed', 'refunded'].includes(order.paymentStatus)) {
+      return res.status(400).json({
+        success: false,
+        message: 'A payment slip can no longer be uploaded for this order'
+      });
+    }
+
+    const stored = await savePaymentSlip(req.file.buffer, req.paymentSlipType);
+
+    // Update order with slip details. fileUrl points at the authenticated download
+    // endpoint — slips are never served from a public static directory.
     order.paymentSlip = {
-      fileName: req.file.filename,
-      fileUrl: `/uploads/payment-slips/${req.file.filename}`,
+      fileName: stored.fileName,
+      fileUrl: `/api/orders/${order._id}/payment-slip`,
+      mimeType: stored.mimeType,
+      size: stored.size,
       uploadedAt: new Date()
     };
-    order.paymentMethod = 'slip';
+    order.paymentDetails.method = 'slip';
+    // Slip upload only ever moves the order to "awaiting admin verification".
     order.paymentStatus = 'verification_pending';
 
     await order.save();
@@ -1189,10 +1103,58 @@ export const uploadSlip = async (req, res) => {
       order
     });
   } catch (error) {
-    console.error('Error uploading slip:', error);
+    logger.error('Error uploading payment slip', { error });
     res.status(500).json({
       success: false,
       message: 'Failed to upload payment slip'
     });
+  }
+};
+
+const SLIP_CONTENT_TYPES = { '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' };
+
+// Download / view a payment slip — only the order owner or an admin.
+export const getPaymentSlip = async (req, res) => {
+  try {
+    const order = await Order.findById(req.params.id).select('customer paymentSlip orderNumber');
+
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order not found' });
+    }
+
+    const ownerId = order.customer?.userId?.toString();
+    const isOwner = ownerId && ownerId === req.user._id.toString();
+    if (!isOwner && req.user.role !== 'admin') {
+      // Same response as "not found" so order IDs cannot be probed.
+      return res.status(404).json({ success: false, message: 'Order not found' });
+    }
+
+    // basename() prevents path traversal through a tampered fileName.
+    const fileName = order.paymentSlip?.fileName ? path.basename(order.paymentSlip.fileName) : null;
+    if (!fileName) {
+      return res.status(404).json({ success: false, message: 'No payment slip for this order' });
+    }
+
+    // New uploads live in the private directory; older ones in the legacy folder.
+    const directory = [PAYMENT_SLIP_DIR, LEGACY_PAYMENT_SLIP_DIR].find((dir) =>
+      fs.existsSync(path.join(dir, fileName))
+    );
+    if (!directory) {
+      return res.status(404).json({ success: false, message: 'Payment slip file is no longer available' });
+    }
+
+    const extension = path.extname(fileName).toLowerCase();
+    const contentType = SLIP_CONTENT_TYPES[extension] || 'application/octet-stream';
+
+    res.set({
+      'Content-Type': contentType,
+      'Content-Disposition': `inline; filename="payment-slip-${order.orderNumber || order._id}${extension}"`,
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    res.sendFile(fileName, { root: directory, dotfiles: 'deny' });
+  } catch (error) {
+    logger.error('Error retrieving payment slip', { error });
+    res.status(500).json({ success: false, message: 'Failed to retrieve payment slip' });
   }
 };

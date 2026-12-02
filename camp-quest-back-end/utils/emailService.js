@@ -1,14 +1,6 @@
-import nodemailer from 'nodemailer';
+import { getTransporter, getFromAddress } from '../config/mailer.js';
 
-const transporter = nodemailer.createTransport({
-  host: "smtp.gmail.com",
-  port: 587,
-  secure: false,
-  auth: {
-    user: "***REMOVED***",
-    pass: "***REMOVED***"
-  }
-});
+// Credentials come only from SMTP_USER / SMTP_PASS (see config/mailer.js).
 const emailTemplates = {
   ticketConfirmation: (data) => `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
@@ -53,8 +45,8 @@ export const sendEmail = async ({ to, subject, template, data }) => {
   try {
     const html = emailTemplates[template](data);
     
-    await transporter.sendMail({
-      from: process.env.FROM_EMAIL,
+    await getTransporter().sendMail({
+      from: getFromAddress(),
       to,
       subject,
       html

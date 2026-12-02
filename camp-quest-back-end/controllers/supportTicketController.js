@@ -1,5 +1,6 @@
 // controllers/supportTicketController.js
 import SupportTicket from '../models/SupportTicket.js';
+import { escapeRegex } from '../middleware/validate.js';
 
 // Create support ticket
 export const createSupportTicket = async (req, res) => {
@@ -20,7 +21,6 @@ export const createSupportTicket = async (req, res) => {
     if (req.user) {
       customerName = req.user.name;
       customerEmail = req.user.email;
-      console.log('Authenticated user creating ticket:', { name: customerName, email: customerEmail });
     } else {
       // For non-authenticated users, use form data
       if (!name || !email) {
@@ -31,7 +31,6 @@ export const createSupportTicket = async (req, res) => {
       }
       customerName = name;
       customerEmail = email;
-      console.log('Guest user creating ticket:', { name: customerName, email: customerEmail });
     }
 
     const ticketData = {
@@ -88,8 +87,6 @@ export const getUserTickets = async (req, res) => {
     if (category && category !== 'all') query.category = category;
     if (priority && priority !== 'all') query.priority = priority;
     
-    console.log('Fetching tickets for user:', req.user.email);
-    console.log('Query:', query);
     
     const tickets = await SupportTicket.find(query)
       .sort({ createdAt: -1 })
@@ -136,14 +133,13 @@ export const getAllTickets = async (req, res) => {
     
     if (search && search.trim()) {
       query.$or = [
-        { subject: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } },
-        { customerName: { $regex: search, $options: 'i' } },
-        { customerEmail: { $regex: search, $options: 'i' } }
+        { subject: { $regex: escapeRegex(String(search).slice(0, 100)), $options: 'i' } },
+        { description: { $regex: escapeRegex(String(search).slice(0, 100)), $options: 'i' } },
+        { customerName: { $regex: escapeRegex(String(search).slice(0, 100)), $options: 'i' } },
+        { customerEmail: { $regex: escapeRegex(String(search).slice(0, 100)), $options: 'i' } }
       ];
     }
     
-    console.log('Admin fetching tickets with query:', query);
     
     const tickets = await SupportTicket.find(query)
       .sort({ createdAt: -1 })

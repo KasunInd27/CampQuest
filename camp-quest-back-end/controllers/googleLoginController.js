@@ -1,11 +1,11 @@
 import { OAuth2Client } from "google-auth-library";
-import jwt from "jsonwebtoken";
 import User from "../models/User.js";
+import { generateToken, setAuthCookie } from "../utils/authTokens.js";
 
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 export const googleLogin = async (req, res) => {
-    const { token } = req.body;
+    const token = typeof req.body.token === "string" ? req.body.token : null;
 
     // ✅ 0) Validate request
     if (!token) {
@@ -82,11 +82,7 @@ export const googleLogin = async (req, res) => {
         }
 
         // 5️⃣ Create JWT
-        const appToken = jwt.sign(
-            { id: user._id },
-            process.env.JWT_SECRET,
-            { expiresIn: "7d" }
-        );
+        const appToken = generateToken(user);
 
         // 6️⃣ Send token + SAFE user object
         const safeUser = {
@@ -99,12 +95,7 @@ export const googleLogin = async (req, res) => {
         };
 
         // Set cookie
-        res.cookie("jwt", appToken, {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === "production",
-            sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
-            maxAge: 7 * 24 * 60 * 60 * 1000
-        });
+        setAuthCookie(res, appToken);
 
         return res.json({ token: appToken, user: safeUser });
     } catch (error) {

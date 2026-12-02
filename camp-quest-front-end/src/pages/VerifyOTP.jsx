@@ -54,8 +54,9 @@ const VerifyOTP = () => {
 
         if (response.data.success) {
           toast.success(response.data.message);
+          // The OTP is single-use; the server returns a short-lived reset token instead.
           navigate('/reset-password', {
-            state: { email, otp: values.otp }
+            state: { email, resetToken: response.data.resetToken }
           });
         }
       } catch (error) {

@@ -17,7 +17,6 @@ import Shop from './pages/Shop';
 import Rent from './pages/Rent';
 import Cart from './pages/Cart';
 import Checkout from './pages/Checkout';
-import Payment from './pages/Payment';
 import PaymentMethod from './pages/PaymentMethod';
 import Success from './pages/Success';
 import RentalOrders from './pages/RentalOrders';
@@ -50,7 +49,6 @@ function App() {
         <Route path="/cart" element={<Cart />} />
         <Route path="/checkout" element={<Checkout />} />
         <Route path="/payment-method" element={<PaymentMethod />} />
-        <Route path="/payment" element={<Payment />} />
         <Route path="/success" element={<Success />} />
         <Route path='/blog' element={<BlogPosts />} />
         <Route path='/about' element={<AboutUs />} />
@@ -71,7 +69,14 @@ function App() {
             </ProtectedRoute>
           }
         />
-        <Route path="/admin" element={<AdminLayout />}>
+        <Route
+          path="/admin"
+          element={
+            <ProtectedRoute adminOnly>
+              <AdminLayout />
+            </ProtectedRoute>
+          }
+        >
           <Route index element={<AdminDashboard />} />
           <Route path="dashboard" element={<AdminDashboard />} />
           <Route path="categories" element={<Categories />} />

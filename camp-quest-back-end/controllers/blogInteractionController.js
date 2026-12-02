@@ -3,6 +3,20 @@ import BlogRating from '../models/BlogRating.js';
 import BlogLike from '../models/BlogLike.js';
 import BlogComment from '../models/BlogComment.js';
 import BlogPost from '../models/BlogPost.js';
+import { asString, parsePagination } from '../middleware/validate.js';
+
+// Fields safe to show the public for a comment (no email, IP or device fingerprint).
+const PUBLIC_COMMENT_FIELDS = '_id blogPost name comment status createdAt updatedAt';
+
+const toPublicComment = (comment) => ({
+  _id: comment._id,
+  blogPost: comment.blogPost,
+  name: comment.name,
+  comment: comment.comment,
+  status: comment.status,
+  createdAt: comment.createdAt,
+  updatedAt: comment.updatedAt
+});
 
 // Helper function to get rating stats
 const getRatingStats = async (blogPostId) => {
@@ -39,9 +53,7 @@ export const addRating = async (req, res) => {
     const { blogPostId } = req.params;
     const { rating } = req.body;
     
-    console.log('Adding rating:', { blogPostId, rating, userIdentifier: req.userIdentifier });
-    
-    if (!rating || rating < 1 || rating > 5) {
+    if (!Number.isInteger(Number(rating)) || rating < 1 || rating > 5) {
       return res.status(400).json({
         success: false,
         message: 'Rating must be between 1 and 5'
@@ -75,12 +87,10 @@ export const addRating = async (req, res) => {
 
     const stats = await getRatingStats(blogPostId);
 
-    console.log('Rating added successfully:', { rating: existingRating._id, stats });
-
     res.json({
       success: true,
       message: 'Rating submitted successfully',
-      rating: existingRating,
+      rating: { _id: existingRating._id, rating: existingRating.rating },
       stats
     });
   } catch (error) {
@@ -138,8 +148,6 @@ export const toggleLike = async (req, res) => {
   try {
     const { blogPostId } = req.params;
     
-    console.log('Toggling like:', { blogPostId, userIdentifier: req.userIdentifier });
-
     const blogPost = await BlogPost.findById(blogPostId);
     if (!blogPost) {
       return res.status(404).json({
@@ -157,7 +165,6 @@ export const toggleLike = async (req, res) => {
     if (existingLike) {
       await BlogLike.deleteOne({ _id: existingLike._id });
       liked = false;
-      console.log('Like removed');
     } else {
       await BlogLike.create({
         blogPost: blogPostId,
@@ -166,7 +173,6 @@ export const toggleLike = async (req, res) => {
         userAgent: req.userAgent
       });
       liked = true;
-      console.log('Like added');
     }
 
     const totalLikes = await BlogLike.countDocuments({ blogPost: blogPostId });
@@ -216,9 +222,9 @@ export const getLikeStatus = async (req, res) => {
 export const addComment = async (req, res) => {
   try {
     const { blogPostId } = req.params;
-    const { name, email, comment } = req.body;
-
-    console.log('Adding comment:', { blogPostId, name, email, userIdentifier: req.userIdentifier });
+    const name = asString(req.body.name);
+    const email = asString(req.body.email);
+    const comment = asString(req.body.comment);
 
     if (!name || !email || !comment) {
       return res.status(400).json({
@@ -244,12 +250,10 @@ export const addComment = async (req, res) => {
       ipAddress: req.ipAddress
     });
 
-    console.log('Comment added successfully:', newComment._id);
-
     res.status(201).json({
       success: true,
       message: 'Comment added successfully',
-      comment: newComment
+      comment: toPublicComment(newComment)
     });
   } catch (error) {
     console.error('Error adding comment:', error);
@@ -263,17 +267,23 @@ export const addComment = async (req, res) => {
 export const getComments = async (req, res) => {
   try {
     const { blogPostId } = req.params;
-    const { page = 1, limit = 10, status = 'approved' } = req.query;
+    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 10, maxLimit: 100 });
+    const isAdmin = req.user?.role === 'admin';
+    const requestedStatus = asString(req.query.status) || 'approved';
 
     const query = { blogPost: blogPostId };
-    if (status !== 'all') {
-      query.status = status;
+    if (!isAdmin) {
+      // Public visitors only ever see approved comments.
+      query.status = 'approved';
+    } else if (['approved', 'pending', 'rejected'].includes(requestedStatus)) {
+      query.status = requestedStatus;
     }
 
     const comments = await BlogComment.find(query)
+      .select(isAdmin ? '-userIdentifier -ipAddress' : PUBLIC_COMMENT_FIELDS)
       .sort({ createdAt: -1 })
-      .limit(limit * 1)
-      .skip((page - 1) * limit);
+      .limit(limit)
+      .skip(skip);
 
     const total = await BlogComment.countDocuments(query);
 
@@ -281,7 +291,7 @@ export const getComments = async (req, res) => {
       success: true,
       comments,
       totalPages: Math.ceil(total / limit),
-      currentPage: parseInt(page),
+      currentPage: page,
       total
     });
   } catch (error) {
@@ -323,7 +333,7 @@ export const deleteComment = async (req, res) => {
 export const updateCommentStatus = async (req, res) => {
   try {
     const { commentId } = req.params;
-    const { status } = req.body;
+    const status = asString(req.body.status);
 
     if (!['approved', 'rejected', 'pending'].includes(status)) {
       return res.status(400).json({
@@ -336,7 +346,7 @@ export const updateCommentStatus = async (req, res) => {
       commentId,
       { status },
       { new: true }
-    );
+    ).select('-userIdentifier -ipAddress');
 
     if (!comment) {
       return res.status(404).json({
