@@ -160,10 +160,12 @@ orderSchema.pre('save', async function (next) {
   next();
 });
 
-// Calculate tax before saving
+// Tax is calculated by the server when the order is created (services/orderPricing.js).
+// Only fill it in when it is genuinely missing — an explicit 0 must stay 0, otherwise a
+// tax the customer never paid would be recorded and admin subtotals would be wrong.
 orderSchema.pre('save', function (next) {
-  if (!this.tax) {
-    this.tax = this.totalAmount * 0.08; // 8% tax
+  if (this.tax === undefined || this.tax === null) {
+    this.tax = 0;
   }
   next();
 });

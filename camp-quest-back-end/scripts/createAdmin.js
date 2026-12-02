@@ -1,64 +1,72 @@
+// scripts/createAdmin.js
+// Creates the first administrator account from environment variables.
+//
+//   ADMIN_EMAIL=owner@example.com ADMIN_PASSWORD='<long random password>' node scripts/createAdmin.js
+//
+// Safety rules:
+//  - No credentials are stored in this file and the password is never printed.
+//  - An existing account is NEVER modified unless --promote / --reset-password is passed,
+//    so running this script (e.g. from a deploy hook) cannot silently overwrite an admin.
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import User from '../models/User.js';
-import path from 'path';
-import { fileURLToPath } from 'url';
 
-// Load env vars
 dotenv.config();
 
-console.log("Current working directory:", process.cwd());
-console.log("Mongo URI available:", !!process.env.MONGODB_URI);
-if (!process.env.MONGODB_URI) {
-    console.error("MONGODB_URI not found. Please ensure .env exists in the root.");
-    // Try explicit path as fallback
-    const envPath = path.resolve(process.cwd(), '.env');
-    console.log("Trying explicit path:", envPath);
-    dotenv.config({ path: envPath });
-    console.log("Mongo URI available after retry:", !!process.env.MONGODB_URI);
-}
+const args = new Set(process.argv.slice(2));
+const PROMOTE = args.has('--promote');
+const RESET_PASSWORD = args.has('--reset-password');
+const MIN_PASSWORD_LENGTH = 12;
 
-const createAdmin = async () => {
-    try {
-        const conn = await mongoose.connect(process.env.MONGODB_URI);
-        console.log(`MongoDB Connected: ${conn.connection.host}`);
-
-        const adminEmail = 'campquest512@gmail.com';
-        const adminPassword = '***REMOVED***'; // Change this!
-
-        // Check if admin exists
-        const userExists = await User.findOne({ email: adminEmail });
-
-        if (userExists) {
-            console.log('Admin user already exists. Updating...');
-            userExists.password = adminPassword;
-            userExists.role = 'admin';
-            userExists.authProvider = 'local';
-            await userExists.save();
-            console.log('Admin user updated successfully');
-        } else {
-            console.log('Creating new admin user...');
-            await User.create({
-                name: 'CampQuest Admin',
-                email: adminEmail,
-                password: adminPassword,
-                role: 'admin',
-                authProvider: 'local'
-            });
-            console.log('Admin user created successfully');
-        }
-
-        console.log('-----------------------------------');
-        console.log('Login Credentials:');
-        console.log(`Email: ${adminEmail}`);
-        console.log(`Password: ${adminPassword}`);
-        console.log('-----------------------------------');
-
-        process.exit();
-    } catch (error) {
-        console.error(`Error: ${error.message}`);
-        process.exit(1);
-    }
+const fail = (message) => {
+  console.error(`Error: ${message}`);
+  process.exit(1);
 };
 
-createAdmin();
+const createAdmin = async () => {
+  const email = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+  const password = process.env.ADMIN_PASSWORD || '';
+  const name = (process.env.ADMIN_NAME || 'CampQuest Admin').trim();
+
+  if (!process.env.MONGODB_URI) fail('MONGODB_URI is not set.');
+  if (!email) fail('ADMIN_EMAIL is not set.');
+  if (password.length < MIN_PASSWORD_LENGTH && (RESET_PASSWORD || !PROMOTE)) {
+    fail(`ADMIN_PASSWORD must be set and at least ${MIN_PASSWORD_LENGTH} characters long.`);
+  }
+
+  await mongoose.connect(process.env.MONGODB_URI);
+
+  try {
+    const existing = await User.findOne({ email });
+
+    if (existing) {
+      if (!PROMOTE && !RESET_PASSWORD) {
+        console.log('An account with this email already exists. Nothing was changed.');
+        console.log('Re-run with --promote to grant admin role, or --reset-password to set a new password.');
+        return;
+      }
+      if (PROMOTE && existing.role !== 'admin') {
+        existing.role = 'admin';
+        existing.revokeSessions();
+      }
+      if (RESET_PASSWORD) {
+        existing.password = password;
+        existing.authProvider = 'local';
+        existing.revokeSessions();
+      }
+      await existing.save();
+      console.log(`Account updated (${[PROMOTE && 'role', RESET_PASSWORD && 'password'].filter(Boolean).join(', ')}).`);
+      return;
+    }
+
+    await User.create({ name, email, password, role: 'admin', authProvider: 'local' });
+    console.log('Admin user created. Log in with the email and password you supplied.');
+  } finally {
+    await mongoose.disconnect();
+  }
+};
+
+createAdmin().catch((error) => {
+  console.error(`Error: ${error.message}`);
+  process.exit(1);
+});

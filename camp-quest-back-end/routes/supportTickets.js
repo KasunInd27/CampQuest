@@ -10,17 +10,19 @@ import {
   getTicketStats,
   addReplyToTicket  // Add this new function
 } from '../controllers/supportTicketController.js';
-import { protect } from '../middleware/auth-middleware.js';
+import { protect, adminOnly } from '../middleware/auth-middleware.js';
+import { supportTicketLimiter } from '../middleware/rateLimiters.js';
+import { validateObjectIdParams } from '../middleware/validate.js';
 
 // User routes
-router.post('/', protect, createSupportTicket);
+router.post('/', protect, supportTicketLimiter, createSupportTicket);
 router.get('/my-tickets', protect, getUserTickets);
-router.post('/:id/reply', protect, addReplyToTicket); // Add this route
+router.post('/:id/reply', protect, supportTicketLimiter, validateObjectIdParams('id'), addReplyToTicket); // Add this route
 
 // Admin routes
-router.get('/', protect, getAllTickets);
-router.put('/:id', protect, updateTicket);
-router.delete('/:id', protect, deleteTicket);
-router.get('/stats', protect, getTicketStats);
+router.get('/', protect, adminOnly, getAllTickets);
+router.put('/:id', protect, adminOnly, validateObjectIdParams('id'), updateTicket);
+router.delete('/:id', protect, adminOnly, validateObjectIdParams('id'), deleteTicket);
+router.get('/stats', protect, adminOnly, getTicketStats);
 
 export default router;

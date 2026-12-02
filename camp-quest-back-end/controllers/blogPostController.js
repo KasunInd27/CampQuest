@@ -5,25 +5,29 @@ import mongoose from 'mongoose';
 import BlogRating from '../models/BlogRating.js';
 import BlogLike from '../models/BlogLike.js';
 import BlogComment from '../models/BlogComment.js';
+import { asString, safeRegex, parsePagination } from '../middleware/validate.js';
+
+const BLOG_SORT_FIELDS = ['publishedDate', 'createdAt', 'updatedAt', 'title'];
 import path from 'path';
 import fs from 'fs';
 
 // Get all blog posts with search and filter (UPDATED)
 export const getAllBlogPosts = async (req, res) => {
   try {
-    const {
-      page = 1,
-      limit = 10,
-      status = 'published',
-      category,
-      search,
-      sortBy = 'publishedDate',
-      sortOrder = 'desc'
-    } = req.query;
+    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 10, maxLimit: 100 });
+    const isAdmin = req.user?.role === 'admin';
+    const status = asString(req.query.status) || 'published';
+    const category = asString(req.query.category);
+    const searchRegex = safeRegex(req.query.search);
+    const sortBy = BLOG_SORT_FIELDS.includes(req.query.sortBy) ? req.query.sortBy : 'publishedDate';
+    const sortOrder = req.query.sortOrder === 'asc' ? 1 : -1;
 
     let query = {};
 
-    if (status !== 'all') {
+    if (!isAdmin) {
+      // Drafts and archived posts are only visible to admins.
+      query.status = 'published';
+    } else if (status !== 'all') {
       query.status = status;
     }
 
@@ -31,21 +35,18 @@ export const getAllBlogPosts = async (req, res) => {
       query.category = category;
     }
 
-    if (search && search.trim() !== '') {
+    if (searchRegex) {
       query.$or = [
-        { title: { $regex: search, $options: 'i' } },
-        { content: { $regex: search, $options: 'i' } },
-        { author: { $regex: search, $options: 'i' } }
+        { title: searchRegex },
+        { content: searchRegex },
+        { author: searchRegex }
       ];
     }
 
-    let sortOptions = {};
-    sortOptions[sortBy] = sortOrder === 'desc' ? -1 : 1;
-
     const blogPosts = await BlogPost.find(query)
-      .sort(sortOptions)
-      .limit(limit * 1)
-      .skip((page - 1) * limit);
+      .sort({ [sortBy]: sortOrder })
+      .limit(limit)
+      .skip(skip);
 
     // Add interaction stats to each blog post
     const blogPostsWithStats = await Promise.all(
@@ -82,9 +83,9 @@ export const getAllBlogPosts = async (req, res) => {
       currentPage: parseInt(page),
       total,
       filters: {
-        status,
+        status: query.status || 'all',
         category,
-        search
+        search: asString(req.query.search)
       }
     });
   } catch (error) {
@@ -110,7 +111,8 @@ export const getBlogPostById = async (req, res) => {
 
     const blogPost = await BlogPost.findById(id);
 
-    if (!blogPost) {
+    // Unpublished posts are hidden from everyone except admins.
+    if (!blogPost || (blogPost.status !== 'published' && req.user?.role !== 'admin')) {
       return res.status(404).json({
         success: false,
         message: 'Blog post not found'

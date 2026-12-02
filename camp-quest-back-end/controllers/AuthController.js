@@ -1,15 +1,21 @@
-import User from '../models/User.js';
 import jwt from 'jsonwebtoken';
-
-const generateToken = (userId) => {
-  return jwt.sign({ id: userId }, process.env.JWT_SECRET, {
-    expiresIn: '30d'
-  });
-};
+import User from '../models/User.js';
+import { generateToken, setAuthCookie, clearAuthCookie, extractToken } from '../utils/authTokens.js';
+import { asString } from '../middleware/validate.js';
+import logger from '../utils/logger.js';
 
 export const register = async (req, res) => {
   try {
-    const { name, email, password } = req.body;
+    const name = asString(req.body.name)?.trim();
+    const email = asString(req.body.email)?.trim().toLowerCase();
+    const password = asString(req.body.password);
+
+    if (!name || !email || !password || password.length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: 'Name, email and a password of at least 6 characters are required'
+      });
+    }
 
     // Check if user exists
     const userExists = await User.findOne({ email });
@@ -28,16 +34,9 @@ export const register = async (req, res) => {
       role: 'user'
     });
 
-    // Generate token
-    const token = generateToken(user._id);
-
-    // Set cookie
-    res.cookie('jwt', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-      maxAge: 30 * 24 * 60 * 60 * 1000 // 30 days
-    });
+    // Generate token and set the httpOnly session cookie
+    const token = generateToken(user);
+    setAuthCookie(res, token);
 
     res.status(201).json({
       success: true,
@@ -50,16 +49,26 @@ export const register = async (req, res) => {
       }
     });
   } catch (error) {
+    logger.error('Registration failed', { error });
     res.status(500).json({
       success: false,
-      message: error.message
+      message: 'Registration failed'
     });
   }
 };
 
 export const login = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    // Coerce to strings: blocks {"$ne": null}-style operator injection.
+    const email = asString(req.body.email)?.trim().toLowerCase();
+    const password = asString(req.body.password);
+
+    if (!email || !password) {
+      return res.status(400).json({
+        success: false,
+        message: 'Email and password are required'
+      });
+    }
 
     // Check if user exists
     const user = await User.findOne({ email }).select('+password');
@@ -80,16 +89,9 @@ export const login = async (req, res) => {
     }
 
 
-    // Generate token
-    const token = generateToken(user._id);
-
-    // Set cookie
-    res.cookie('jwt', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-      maxAge: 30 * 24 * 60 * 60 * 1000
-    });
+    // Generate token and set the httpOnly session cookie
+    const token = generateToken(user);
+    setAuthCookie(res, token);
 
     res.json({
       success: true,
@@ -102,20 +104,33 @@ export const login = async (req, res) => {
       }
     });
   } catch (error) {
+    logger.error('Login failed', { error });
     res.status(500).json({
       success: false,
-      message: error.message
+      message: 'Login failed'
     });
   }
 };
 
-export const logout = (req, res) => {
-  res.cookie('jwt', '', {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-    expires: new Date(0)
-  });
+// Logout clears the cookie and revokes the session server-side (bumps tokenVersion),
+// so a copied bearer token stops working too.
+export const logout = async (req, res) => {
+  try {
+    const token = extractToken(req);
+    if (token) {
+      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      if (decoded?.id) {
+        await User.updateOne(
+          { _id: decoded.id, tokenVersion: decoded.tv || 0 },
+          { $inc: { tokenVersion: 1 } }
+        );
+      }
+    }
+  } catch {
+    // Invalid/expired token: nothing to revoke.
+  }
+
+  clearAuthCookie(res);
 
   res.json({
     success: true,

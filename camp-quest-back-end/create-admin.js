@@ -20,7 +20,12 @@ async function createAdmin() {
     const name = await question('Enter admin name: ');
     const email = await question('Enter admin email: ');
     const password = await question('Enter admin password: ');
-    
+
+    if (!password || password.length < 12) {
+      console.log('Admin password must be at least 12 characters long.');
+      process.exit(1);
+    }
+
     const existingUser = await User.findOne({ email });
     if (existingUser) {
       console.log('User with this email already exists!');

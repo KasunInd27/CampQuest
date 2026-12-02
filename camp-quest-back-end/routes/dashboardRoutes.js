@@ -11,8 +11,11 @@ import {
   getSupportTicketStats,
   getLowStockAlerts
 } from '../controllers/dashboardController.js';
+import { protect, adminOnly } from '../middleware/auth-middleware.js';
 
-// Dashboard routes (no auth as requested, but you can add protect middleware if needed)
+// Dashboard routes contain revenue and customer data: admin only
+router.use(protect, adminOnly);
+
 router.get('/stats', getDashboardStats);
 router.get('/inventory/recent', getRecentInventory);
 router.get('/feedback/recent', getRecentFeedback);

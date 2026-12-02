@@ -31,9 +31,9 @@ const PaymentMethod = () => {
         const selectedFile = e.target.files[0];
         if (!selectedFile) return;
 
-        // Validate size (24MB)
-        if (selectedFile.size > 24 * 1024 * 1024) {
-            toast.error('File size must be less than 24MB');
+        // Validate size (10MB — matches the server limit)
+        if (selectedFile.size > 10 * 1024 * 1024) {
+            toast.error('File size must be less than 10MB');
             return;
         }
 
@@ -229,7 +229,7 @@ const PaymentMethod = () => {
                         {/* Upload Area */}
                         <div className="space-y-4">
                             <label className="block text-sm font-medium text-white mb-2">
-                                Attachment (PDF, JPG, PNG - Max 24MB)
+                                Attachment (PDF, JPG, PNG - Max 10MB)
                             </label>
 
                             <div className="relative">

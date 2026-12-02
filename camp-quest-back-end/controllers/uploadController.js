@@ -20,12 +20,12 @@ export const uploadImage = async (req, res) => {
         const uploadStream = cloudinary.uploader.upload_stream(
             {
                 folder: 'campquest', // Optional: Organize uploads in a folder
-                resource_type: 'auto'
+                resource_type: 'image' // only images (validated in routes/uploadRoutes.js)
             },
             (error, result) => {
                 if (error) {
-                    console.error("Cloudinary upload error:", error);
-                    return res.status(500).json({ message: "Image upload failed: " + error.message });
+                    console.error("Cloudinary upload error:", error.message);
+                    return res.status(500).json({ message: "Image upload failed" });
                 }
 
                 return res.json({

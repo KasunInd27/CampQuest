@@ -11,17 +11,19 @@ import {
   getBlogStats,
   getCategories
 } from '../controllers/blogPostController.js';
+import { protect, adminOnly, optionalAuth } from '../middleware/auth-middleware.js';
+import { validateObjectIdParams } from '../middleware/validate.js';
 
 
-// Public routes
-router.get('/', getAllBlogPosts);
-router.get('/stats', getBlogStats);
+// Public routes (drafts are only returned to admins — see controller)
+router.get('/', optionalAuth, getAllBlogPosts);
+router.get('/stats', protect, adminOnly, getBlogStats);
 router.get('/categories', getCategories);
-router.get('/:id', getBlogPostById);
+router.get('/:id', optionalAuth, validateObjectIdParams('id'), getBlogPostById);
 
-// Admin routes (no auth as requested)
-router.post('/', createBlogPost);
-router.put('/:id', updateBlogPost);
-router.delete('/:id', deleteBlogPost);
+// Admin routes
+router.post('/', protect, adminOnly, createBlogPost);
+router.put('/:id', protect, adminOnly, validateObjectIdParams('id'), updateBlogPost);
+router.delete('/:id', protect, adminOnly, validateObjectIdParams('id'), deleteBlogPost);
 
 export default router;

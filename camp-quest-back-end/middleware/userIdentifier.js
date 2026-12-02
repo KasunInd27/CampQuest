@@ -28,12 +28,7 @@ export const getUserIdentifier = (req, res, next) => {
     req.ipAddress = ipAddress;
     req.userAgent = userAgent;
     
-    console.log('User Identifier Created:', {
-      identifier: identifier.substring(0, 10) + '...',
-      ip: ipAddress,
-      agent: userAgent.substring(0, 50)
-    });
-    
+    // Do not log IP addresses or user agents (personal data).
     next();
   } catch (error) {
     console.error('Error in getUserIdentifier middleware:', error);

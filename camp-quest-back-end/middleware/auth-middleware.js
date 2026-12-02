@@ -1,68 +1,72 @@
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
+import { extractToken } from "../utils/authTokens.js";
+import logger from "../utils/logger.js";
+
+// Resolves the user for a token, or null when the token is invalid, expired or revoked.
+const resolveUser = async (token) => {
+  let decoded;
+  try {
+    decoded = jwt.verify(token, process.env.JWT_SECRET);
+  } catch {
+    return null;
+  }
+
+  if (!decoded?.id) return null;
+
+  const user = await User.findById(decoded.id).select("-password");
+  if (!user) return null;
+
+  // Tokens issued before the current tokenVersion (logout, password or role change) are revoked.
+  // Tokens created before this field existed carry no `tv` and are treated as version 0.
+  if ((decoded.tv || 0) !== (user.tokenVersion || 0)) return null;
+
+  return user;
+};
 
 export const protect = async (req, res, next) => {
   try {
-    let token;
+    const token = extractToken(req);
 
-    // DIAGNOSTIC LOGGING
-    console.log('=== AUTH MIDDLEWARE DEBUG ===');
-    console.log('REQUEST_PATH:', req.path);
-    console.log('REQUEST_METHOD:', req.method);
-    console.log('AUTH_HEADER:', req.headers.authorization);
-    console.log('COOKIES:', req.cookies);
-
-    // ✅ 1️⃣ Get token from Authorization header (Google login / JWT)
-    if (
-      req.headers.authorization &&
-      req.headers.authorization.startsWith("Bearer")
-    ) {
-      token = req.headers.authorization.split(" ")[1];
-      console.log('TOKEN_FROM_HEADER:', token ? token.substring(0, 20) + '...' : 'NONE');
-    }
-    // ✅ 2️⃣ Or from cookies (email/password login)
-    else if (req.cookies?.jwt) {
-      token = req.cookies.jwt;
-      console.log('TOKEN_FROM_COOKIE:', token ? token.substring(0, 20) + '...' : 'NONE');
-    }
-
-    // ❌ No token found
     if (!token) {
-      console.log('AUTH_RESULT: NO TOKEN - 401');
       return res.status(401).json({
         success: false,
         message: "Not authorized, no token",
       });
     }
 
-    // ✅ 3️⃣ Verify token
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    console.log('TOKEN_DECODED:', decoded);
-
-    // ✅ 4️⃣ decoded.id (NOT decoded.userId)
-    const user = await User.findById(decoded.id).select("-password");
-
+    const user = await resolveUser(token);
     if (!user) {
-      console.log('AUTH_RESULT: USER NOT FOUND - 401');
       return res.status(401).json({
         success: false,
-        message: "Not authorized, user not found",
+        message: "Not authorized, token failed",
       });
     }
 
-    console.log('AUTH_RESULT: SUCCESS - User:', user.email, 'Role:', user.role);
-
-    // ✅ 5️⃣ Attach user to request
     req.user = user;
     next();
   } catch (error) {
-    console.log('AUTH_RESULT: TOKEN VERIFICATION FAILED - 401');
-    console.error('AUTH_ERROR:', error.message);
+    logger.error("Authentication check failed", { path: req.path, error });
     return res.status(401).json({
       success: false,
       message: "Not authorized, token failed",
     });
   }
+};
+
+// Attaches req.user when a valid token is present, but never blocks the request.
+// Used by public endpoints that show extra data to admins (e.g. draft blog posts).
+export const optionalAuth = async (req, res, next) => {
+  try {
+    const token = extractToken(req);
+    if (token) {
+      const user = await resolveUser(token);
+      if (user) req.user = user;
+    }
+  } catch (error) {
+    logger.warn("Optional authentication failed", { path: req.path, error });
+  }
+  next();
 };
 
 export const adminOnly = (req, res, next) => {
@@ -75,3 +79,5 @@ export const adminOnly = (req, res, next) => {
     });
   }
 };
+
+export const isAdminRequest = (req) => req.user?.role === "admin";
