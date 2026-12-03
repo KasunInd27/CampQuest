@@ -1,0 +1,467 @@
+/* components/home/HomeHero.css
+ *
+ * The photo lives inside a "stage" that keeps the image's own 3:2 aspect ratio
+ * and covers the hero (like object-fit: cover). Because the stage matches the
+ * photo exactly, the campfire glow and fire canvas are positioned in photo
+ * coordinates and stay locked to the real fire at every viewport size.
+ * Environmental motion (stars, clouds, flames, embers) is drawn on canvases
+ * by heroAmbience.js.
+ *
+ * Photo focal points (fractions of image width / height):
+ *   campfire ≈ 0.49 / 0.76     tent ≈ 0.68 / 0.65
+ */
+
+/* The hero's clipping layers are not scroll areas; don't let the global
+ * `scrollbar-gutter: stable` reserve an empty strip on their right edge. */
+.cq-hero,
+.cq-hero * {
+  scrollbar-gutter: auto;
+}
+
+.cq-hero {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  overflow: hidden;
+  background: #070b09;
+  color: #fff;
+  /* Header is h-16 below lg */
+  min-height: max(34rem, calc(100svh - 4rem));
+}
+
+/* ---------- Background scene ---------- */
+
+.cq-hero__media {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  overflow: hidden;
+  container-type: size;
+}
+
+.cq-hero__stage {
+  /* Mobile / tablet: scene sits low in the frame, sky behind the text above. */
+  --zoom: 1.04;
+  --fx: 0.55; /* horizontal focal point (between fire and tent) */
+  --fy: 0; /* top-aligned: pushes the campfire towards the bottom */
+  --sw: calc(max(100cqw, 150cqh) * var(--zoom));
+  --sh: calc(var(--sw) / 1.5);
+
+  position: absolute;
+  width: var(--sw);
+  height: var(--sh);
+  /* Centre the focal point, clamped so the photo never leaves a gap. */
+  left: clamp(100cqw - var(--sw), 50cqw - var(--fx) * var(--sw), 0px);
+  top: clamp(100cqh - var(--sh), 50cqh - var(--fy) * var(--sh), 0px);
+}
+
+.cq-hero__stage picture {
+  display: contents;
+}
+
+.cq-hero__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform-origin: 49% 76%;
+  animation: cq-hero-settle 2.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Campfire light */
+.cq-hero__glow {
+  position: absolute;
+  left: 49%;
+  top: 75.5%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+
+/* Glow strength follows the live flame intensity (inline opacity set by
+ * heroAmbience.js); these are the static values used under reduced motion. */
+.cq-hero__glow--core {
+  width: 16%;
+  background: radial-gradient(
+    closest-side,
+    rgba(255, 176, 82, 0.62),
+    rgba(255, 128, 36, 0.26) 50%,
+    rgba(255, 110, 20, 0) 100%
+  );
+  opacity: 0.85;
+
+}
+
+/* Warm pool of light on the ground around the fire */
+.cq-hero__glow--ground {
+  width: 30%;
+  aspect-ratio: 3 / 1;
+  top: 80%;
+  background: radial-gradient(
+    closest-side,
+    rgba(255, 150, 60, 0.34),
+    rgba(255, 120, 40, 0.12) 60%,
+    rgba(255, 120, 40, 0) 100%
+  );
+  opacity: 0.85;
+}
+
+/* Wide, faint firelight on the people and the tent */
+.cq-hero__glow--ambient {
+  width: 46%;
+  top: 77%;
+  background: radial-gradient(
+    closest-side,
+    rgba(255, 140, 50, 0.24),
+    rgba(255, 120, 40, 0.08) 55%,
+    rgba(255, 120, 40, 0) 100%
+  );
+  opacity: 0.85;
+}
+
+/* Firelight on the people around the fire (lags the flames slightly) */
+.cq-hero__glow--people {
+  width: 34%;
+  aspect-ratio: 2.4 / 1;
+  left: 50.5%;
+  top: 67%;
+  background: radial-gradient(
+    closest-side,
+    rgba(255, 150, 70, 0.2),
+    rgba(255, 130, 50, 0.07) 60%,
+    rgba(255, 130, 50, 0) 100%
+  );
+  opacity: 0.85;
+}
+
+/* Soft warm breath of light inside the tent (never switches on/off) */
+.cq-hero__glow--tent {
+  width: 17%;
+  aspect-ratio: 1.8 / 1;
+  left: 68.8%;
+  top: 63%;
+  background: radial-gradient(
+    closest-side,
+    rgba(255, 238, 208, 0.16),
+    rgba(255, 226, 190, 0.06) 60%,
+    rgba(255, 226, 190, 0) 100%
+  );
+  opacity: 0.9;
+}
+
+/* Flames + embers canvas: a box around the fire in photo coordinates.
+ * Must match FIRE_BOX in heroAmbience.js. Additive particles on this canvas
+ * extend and reshape the photo's own flames. */
+.cq-hero__fire-canvas {
+  position: absolute;
+  left: 40%;
+  top: 54%;
+  width: 18%;
+  height: 26%;
+  display: block;
+  pointer-events: none;
+}
+
+/* ---------- Sky: stars + clouds ---------- */
+
+/* Hero-sized canvas, stacked ABOVE the readability shade (so the stars are not
+ * darkened) and masked away from the copy block using its live box (--copy-*,
+ * measured in HomeHero.jsx), with soft edges. */
+.cq-hero__fx {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  --mask-x: linear-gradient(
+    90deg,
+    #000 calc(var(--copy-l, 0px) - 56px),
+    transparent calc(var(--copy-l, 0px) - 12px),
+    transparent calc(var(--copy-r, 0px) + 16px),
+    #000 calc(var(--copy-r, 0px) + 96px)
+  );
+  --mask-y: linear-gradient(
+    180deg,
+    #000 calc(var(--copy-t, 0px) - 40px),
+    transparent calc(var(--copy-t, 0px) - 8px),
+    transparent calc(var(--copy-b, 0px) + 12px),
+    #000 calc(var(--copy-b, 0px) + 56px)
+  );
+  -webkit-mask-image: var(--mask-x), var(--mask-y);
+  mask-image: var(--mask-x), var(--mask-y);
+  -webkit-mask-composite: source-over;
+  mask-composite: add;
+}
+
+.cq-hero__sky-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------- Shading for legibility ---------- */
+
+.cq-hero__shade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    /* top: darken the sky behind the copy */
+    linear-gradient(
+      180deg,
+      rgba(5, 9, 7, 0.78) 0%,
+      rgba(5, 9, 7, 0.5) 34%,
+      rgba(5, 9, 7, 0) 60%
+    ),
+    /* bottom: melt into the next section (bg-neutral-900) */
+    linear-gradient(0deg, #171717 0%, rgba(23, 23, 23, 0) 9%);
+}
+
+/* ---------- Content ---------- */
+
+.cq-hero__inner {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  padding-top: clamp(2.25rem, 7svh, 4.5rem);
+  padding-bottom: 3rem;
+}
+
+.cq-hero__copy {
+  max-width: 34rem;
+}
+
+.cq-hero__eyebrow {
+  display: inline-block;
+  margin-bottom: 1.25rem;
+  padding: 0.3rem 0.75rem;
+  border-radius: 9999px;
+  background: var(--color-lime-500, #84cc16);
+  color: #0a0f0b;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.cq-hero__title {
+  font-size: clamp(2.05rem, 8.4vw, 2.75rem);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  text-shadow: 0 2px 28px rgba(0, 0, 0, 0.45);
+}
+
+.cq-hero__lead {
+  margin-top: 1.1rem;
+  max-width: 30rem;
+  color: rgb(229 231 235 / 0.92);
+  font-size: 0.975rem;
+  line-height: 1.6;
+  text-shadow: 0 1px 16px rgba(0, 0, 0, 0.5);
+}
+
+.cq-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.75rem;
+}
+
+.cq-hero__btn {
+  display: inline-flex;
+  flex: 1 1 8.5rem;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease,
+    color 200ms ease,
+    box-shadow 250ms ease,
+    transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.cq-hero__btn:focus-visible {
+  outline: 2px solid var(--color-lime-400, #a3e635);
+  outline-offset: 3px;
+}
+
+.cq-hero__btn:active {
+  transform: translateY(0) scale(0.98);
+}
+
+.cq-hero__btn--primary {
+  background: var(--color-lime-500, #84cc16);
+  color: #0a0f0b;
+  box-shadow: 0 0 0 1px rgb(163 230 53 / 0.35), 0 8px 28px -6px rgb(132 204 22 / 0.55);
+}
+
+.cq-hero__btn--ghost {
+  border: 1px solid rgb(132 204 22 / 0.75);
+  background: rgb(5 9 7 / 0.35);
+  color: #fff;
+}
+
+@media (hover: hover) {
+  .cq-hero__btn--primary:hover {
+    background: var(--color-lime-400, #a3e635);
+    transform: translateY(-1px);
+    box-shadow: 0 0 0 1px rgb(190 242 100 / 0.45), 0 12px 34px -6px rgb(132 204 22 / 0.7);
+  }
+
+  .cq-hero__btn--ghost:hover {
+    border-color: var(--color-lime-400, #a3e635);
+    background: rgb(132 204 22 / 0.12);
+    color: var(--color-lime-400, #a3e635);
+    transform: translateY(-1px);
+  }
+}
+
+/* Staggered entrance */
+.cq-hero__reveal {
+  animation: cq-hero-rise 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(0.25s + var(--i, 0) * 0.09s);
+}
+
+/* ---------- Breakpoints ---------- */
+
+@media (min-width: 640px) {
+  .cq-hero__title {
+    font-size: 3rem;
+  }
+
+  .cq-hero__lead {
+    font-size: 1.125rem;
+  }
+
+  .cq-hero__btn {
+    flex: 0 0 auto;
+    min-width: 11rem;
+    padding-inline: 1.4rem;
+    font-size: 0.95rem;
+  }
+}
+
+/* Tablet portrait: more room, keep the stacked "copy over sky" layout. */
+@media (min-width: 768px) {
+  .cq-hero__stage {
+    --zoom: 1.1;
+    --fx: 0.57;
+  }
+
+  .cq-hero__inner {
+    padding-top: clamp(3.5rem, 9svh, 6rem);
+  }
+
+  .cq-hero__title {
+    font-size: 3.4rem;
+  }
+}
+
+/* Laptop / desktop: copy left, campfire + tent to the right. */
+@media (min-width: 1024px) {
+  .cq-hero {
+    /* Header is h-20 from lg */
+    min-height: clamp(36rem, calc(100svh - 5rem), 58rem);
+  }
+
+  .cq-hero__stage {
+    --zoom: 1.24;
+    --fx: 0; /* left-aligned: fire lands ~60% across, tent on the right */
+    --fy: 0.58;
+  }
+
+  .cq-hero__shade {
+    background:
+      linear-gradient(
+        90deg,
+        rgba(5, 9, 7, 0.86) 0%,
+        rgba(5, 9, 7, 0.62) 28%,
+        rgba(5, 9, 7, 0.18) 50%,
+        rgba(5, 9, 7, 0) 64%
+      ),
+      linear-gradient(180deg, rgba(5, 9, 7, 0.45) 0%, rgba(5, 9, 7, 0) 26%),
+      linear-gradient(0deg, #171717 0%, rgba(23, 23, 23, 0) 16%);
+  }
+
+  .cq-hero__inner {
+    align-items: center;
+    padding-top: 3rem;
+    padding-bottom: 4.5rem;
+  }
+
+  .cq-hero__copy {
+    max-width: 40rem;
+  }
+
+  .cq-hero__lead {
+    max-width: 28rem;
+  }
+
+  .cq-hero__title {
+    font-size: clamp(3rem, 3.75vw, 3.6rem);
+  }
+}
+
+/* Short landscape screens (e.g. phones on their side): avoid a cramped crop. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .cq-hero {
+    min-height: 30rem;
+  }
+
+  .cq-hero__stage {
+    --zoom: 1;
+    --fx: 0;
+    --fy: 0.62;
+  }
+}
+
+/* ---------- Motion ---------- */
+
+@keyframes cq-hero-settle {
+  from {
+    opacity: 0.35;
+    transform: scale(1.07);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes cq-hero-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cq-hero__img,
+  .cq-hero__reveal {
+    animation: none;
+  }
+
+  .cq-hero__btn {
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  }
+
+  .cq-hero__btn--primary:hover,
+  .cq-hero__btn--ghost:hover,
+  .cq-hero__btn:active {
+    transform: none;
+  }
+}

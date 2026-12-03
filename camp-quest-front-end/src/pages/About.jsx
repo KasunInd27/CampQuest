@@ -7,6 +7,7 @@ import shehanImg from "../assets/Shehan.jpeg";
 import thiliniImg from "../assets/Thilini.jpeg";
 import somiruwanImg from "../assets/Somiruwan.jpeg";
 import { Helmet } from "react-helmet-async";
+import { BrandLogo } from "../components/ui";
 
 // Hero Section
 function AboutHero() {
@@ -71,13 +72,14 @@ function CompanyStory() {
             </div>
           </div>
 
-          {/* Image */}
-          <div className="relative">
+          {/* Heritage Emblem */}
+          <div className="relative flex items-center justify-center bg-surface border border-border rounded-2xl p-10 sm:p-12 shadow-[var(--shadow-lg)]">
+            <BrandLogo to={null} presentation="emblem" size="2xl" />
 
-            <div className="absolute -bottom-6 -right-6 bg-lime-400 p-6 rounded-lg shadow-lg">
+            <div className="absolute -bottom-4 right-4 sm:-bottom-6 sm:-right-6 bg-trail-lime px-5 py-4 rounded-xl shadow-[var(--shadow-lg)]">
               <div className="text-center">
-                <div className="text-2xl font-bold text-gray-900">2+</div>
-                <div className="text-sm text-gray-700 font-medium">Years Serving</div>
+                <div className="text-2xl font-bold text-night-forest">2+</div>
+                <div className="text-xs sm:text-sm text-night-forest/80 font-semibold">Years Serving</div>
               </div>
             </div>
           </div>

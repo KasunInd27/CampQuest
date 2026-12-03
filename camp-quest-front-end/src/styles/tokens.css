@@ -1,0 +1,210 @@
+/*
+ * Basecamp Design System — Foundations & Semantic Tokens
+ * Single source of truth for colors, typography, spacing, radii, shadows,
+ * elevation, transitions, container widths, breakpoints, focus states, and z-index layers.
+ *
+ * Tailwind CSS v4 @theme generates matching utility classes (e.g., bg-night-forest,
+ * text-trail-lime, bg-surface, border-border, text-text-primary, rounded-lg)
+ * directly from these tokens without duplicate definitions.
+ */
+
+@theme {
+  /* ---- Brand Colors ---- */
+  --color-trail-lime: #8BE13B;
+  --color-brand-600: #6FBF24;
+  --color-moss: #4D7C0F;
+
+  /* ---- Dark Forest ---- */
+  --color-night-forest: #0E1512;
+  --color-forest-800: #16201B;
+  --color-forest-700: #1F2B25;
+  --color-forest-600: #2C3A33;
+
+  /* ---- Light Surfaces ---- */
+  --color-warm-paper: #F7F6F1;
+  --color-mist: #EEF2EF;
+  --color-mist-300: #C9D3CC;
+
+  /* ---- Ink on Warm Paper (contrast-checked against #F7F6F1 / #FFFFFF) ---- */
+  --color-paper-muted: #4A5A51;        /* secondary copy, 6.8:1 on paper */
+  --color-paper-subtle: #6B7A71;       /* placeholders & field icons, 4.5:1 on white */
+  --color-paper-field-border: #87958D; /* input boundary, 3:1 on white */
+
+  /* ---- Accent Colors ---- */
+  --color-campfire: #F59E0B;
+  --color-clay: #C2410C;
+  --color-sky: #38BDF8;
+
+  /* ---- Semantic Color Tokens ---- */
+  --color-primary: #8BE13B;
+  --color-primary-hover: #6FBF24;
+  --color-primary-foreground: #0E1512;
+
+  --color-secondary: #1F2B25;
+  --color-secondary-hover: #2C3A33;
+  --color-secondary-foreground: #F7F6F1;
+
+  --color-background: #0E1512;
+  --color-surface: #16201B;
+  --color-surface-elevated: #1F2B25;
+  --color-surface-muted: #2C3A33;
+
+  --color-text-primary: #F7F6F1;
+  --color-text-secondary: #C9D3CC;
+  --color-text-muted: #93A399;
+
+  --color-border: #2C3A33;
+  --color-border-strong: #3E5047;
+
+  --color-success: #22C55E;
+  --color-warning: #F59E0B;
+  --color-danger: #EF4444;
+  --color-danger-hover: #DC2626;
+  --color-info: #38BDF8;
+  --color-focus-ring: #8BE13B;
+
+  /* ---- Typography Families ---- */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  --font-display: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+
+  /* ---- Radii ---- */
+  --radius-xs: 0.25rem;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.25rem;
+  --radius-full: 9999px;
+
+  /* ---- Shadows & Elevation ---- */
+  --shadow-sm: 0 1px 2px 0 rgba(5, 9, 7, 0.35);
+  --shadow-md: 0 6px 16px -4px rgba(5, 9, 7, 0.45), 0 2px 6px -2px rgba(5, 9, 7, 0.3);
+  --shadow-lg: 0 16px 36px -8px rgba(5, 9, 7, 0.58), 0 4px 12px -4px rgba(5, 9, 7, 0.35);
+  --shadow-xl: 0 24px 48px -12px rgba(5, 9, 7, 0.72), 0 8px 20px -6px rgba(5, 9, 7, 0.45);
+  --shadow-glow-lime: 0 0 0 1px rgba(139, 225, 59, 0.3), 0 8px 24px -6px rgba(139, 225, 59, 0.35);
+
+  /* ---- Breakpoints (aligned with Tailwind defaults + 360px / 1440px targets) ---- */
+  --breakpoint-xs: 22.5rem;   /* 360px */
+  --breakpoint-sm: 40rem;     /* 640px */
+  --breakpoint-md: 48rem;     /* 768px */
+  --breakpoint-lg: 64rem;     /* 1024px */
+  --breakpoint-xl: 80rem;     /* 1280px */
+  --breakpoint-2xl: 90rem;    /* 1440px */
+}
+
+:root {
+  color-scheme: dark;
+
+  /* ---- Semantic Aliases (for plain CSS & inline styles) ---- */
+  --cq-primary: var(--color-primary);
+  --cq-primary-hover: var(--color-primary-hover);
+  --cq-primary-fg: var(--color-primary-foreground);
+  --cq-secondary: var(--color-secondary);
+  --cq-secondary-hover: var(--color-secondary-hover);
+  --cq-secondary-fg: var(--color-secondary-foreground);
+
+  --cq-bg: var(--color-background);
+  --cq-surface: var(--color-surface);
+  --cq-surface-elevated: var(--color-surface-elevated);
+  --cq-surface-muted: var(--color-surface-muted);
+
+  --cq-text-primary: var(--color-text-primary);
+  --cq-text-secondary: var(--color-text-secondary);
+  --cq-text-muted: var(--color-text-muted);
+
+  --cq-border: var(--color-border);
+  --cq-border-subtle: rgba(201, 211, 204, 0.14);
+  --cq-border-strong: var(--color-border-strong);
+
+  --cq-success: var(--color-success);
+  --cq-success-soft: rgba(111, 191, 36, 0.14);
+  --cq-warning: var(--color-warning);
+  --cq-warning-soft: rgba(245, 158, 11, 0.14);
+  --cq-danger: var(--color-danger);
+  --cq-danger-accent: var(--color-clay);
+  --cq-danger-soft: rgba(239, 68, 68, 0.14);
+  --cq-info: var(--color-info);
+  --cq-info-soft: rgba(56, 189, 248, 0.14);
+  --cq-focus-ring: var(--color-focus-ring);
+
+  /* ---- Light Surface Tokens (Warm Paper context) ---- */
+  --cq-paper-bg: var(--color-warm-paper);
+  --cq-paper-surface: var(--color-mist);
+  --cq-paper-border: var(--color-mist-300);
+  --cq-paper-text-primary: var(--color-night-forest);
+  --cq-paper-text-secondary: var(--color-forest-700);
+
+  /* ---- Typography Scale ---- */
+  --cq-text-xs: 0.75rem;      /* 12px */
+  --cq-text-sm: 0.875rem;     /* 14px */
+  --cq-text-base: 1rem;       /* 16px */
+  --cq-text-lg: 1.125rem;     /* 18px */
+  --cq-text-xl: 1.25rem;      /* 20px */
+  --cq-text-2xl: 1.5rem;      /* 24px */
+  --cq-text-3xl: clamp(1.625rem, 2.5vw, 1.875rem);
+  --cq-text-4xl: clamp(1.875rem, 3.5vw, 2.25rem);
+  --cq-text-display: clamp(2.125rem, 4.5vw, 3.5rem);
+
+  --cq-leading-tight: 1.12;
+  --cq-leading-snug: 1.28;
+  --cq-leading-normal: 1.55;
+  --cq-leading-relaxed: 1.68;
+
+  --cq-tracking-tight: -0.02em;
+  --cq-tracking-normal: 0em;
+  --cq-tracking-wide: 0.04em;
+  --cq-tracking-wider: 0.1em;
+
+  /* ---- Spacing Scale ---- */
+  --cq-space-1: 0.25rem;
+  --cq-space-2: 0.5rem;
+  --cq-space-3: 0.75rem;
+  --cq-space-4: 1rem;
+  --cq-space-5: 1.25rem;
+  --cq-space-6: 1.5rem;
+  --cq-space-8: 2rem;
+  --cq-space-10: 2.5rem;
+  --cq-space-12: 3rem;
+  --cq-space-16: 4rem;
+  --cq-space-20: 5rem;
+
+  /* ---- Container Widths ---- */
+  --cq-container-narrow: 48rem;   /* 768px */
+  --cq-container-default: 80rem;  /* 1280px */
+  --cq-container-wide: 90rem;     /* 1440px */
+
+  /* ---- Elevation Layers (surfaces + z-index) ---- */
+  --cq-elevation-base: var(--cq-bg);
+  --cq-elevation-raised: var(--cq-surface);
+  --cq-elevation-overlay: var(--cq-surface-elevated);
+
+  --cq-z-base: 0;
+  --cq-z-sticky: 20;
+  --cq-z-header: 40;
+  --cq-z-dropdown: 50;
+  --cq-z-drawer-backdrop: 60;
+  --cq-z-drawer: 70;
+  --cq-z-modal-backdrop: 80;
+  --cq-z-modal: 90;
+  --cq-z-tooltip: 100;
+  --cq-z-toast: 110;
+
+  /* ---- Transitions ---- */
+  --cq-duration-fast: 150ms;
+  --cq-duration-base: 200ms;
+  --cq-duration-slow: 300ms;
+  --cq-ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --cq-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* ---- Focus Ring ---- */
+  --cq-focus-outline: 2px solid var(--cq-focus-ring);
+  --cq-focus-offset: 2px;
+
+  /* ---- Scrollbar tokens (used in App.css) ---- */
+  --sb-thumb: var(--color-trail-lime);
+  --sb-track: rgba(247, 246, 241, 0.06);
+  --sb-thumb-hover: var(--color-brand-600);
+  --sb-radius: 9999px;
+  --sb-width: 10px;
+}

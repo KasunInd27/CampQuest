@@ -1,17 +1,8 @@
 @import "tailwindcss";
-/* src/app.css */
-/* src/app.css */
+@import "./styles/tokens.css";
+@import "./styles/typography.css";
 
-/* Tailwind lime-500 = #A3E635 */
-:root {
-  --sb-thumb: #A3E635; /* lime-500 */
-  --sb-track: rgba(255, 255, 255, 0.05);
-  --sb-thumb-hover: #84cc16; /* lime-500 */
-  --sb-radius: 9999px;
-  --sb-width: 10px;
-}
-
-/* Global scrollbar styles */
+/* Global scrollbar styles (tokens defined in styles/tokens.css) */
 * {
   scrollbar-gutter: stable;
 }
@@ -42,4 +33,36 @@
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--sb-thumb) var(--sb-track);
+}
+
+/* Hide the page (viewport) scrollbar only. Scrolling itself is untouched:
+ * no overflow changes, so wheel, touch, keyboard, anchors and scrollTo all
+ * keep working. Inner scroll areas (admin tables, dialogs, chat panes) keep
+ * the styled scrollbars above. No gutter is reserved, so nothing shifts. */
+html,
+body {
+  scrollbar-width: none; /* Firefox, Chromium 121+ */
+  scrollbar-gutter: auto;
+  -ms-overflow-style: none; /* legacy Edge */
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  /* Safari / older Chromium */
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* The top-level layout wrapper never scrolls itself (overflow-x: hidden only
+ * clips), but the global `scrollbar-gutter: stable` above made it reserve an
+ * empty 10px strip on the right of every page. Inner scroll areas keep it. */
+#root > div {
+  scrollbar-gutter: auto;
+}
+
+/* Google Sign-In: the global scrollbar-gutter above reserves a 10px gutter in
+ * Google's overflow:hidden button, which leaves its hover tint short on the right. */
+.cq-google-signin * {
+  scrollbar-gutter: auto;
 }
