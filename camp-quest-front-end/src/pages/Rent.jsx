@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Search, Filter, Calendar, Star, Package, Download } from 'lucide-react';
 import axios, { BASE_URL } from '../lib/axios';
 import { useCart } from '../context/CartContext';
+import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -15,6 +16,8 @@ const Rent = () => {
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [categories, setCategories] = useState([]);
   const { addToCart } = useCart();
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
 
   useEffect(() => {
     fetchProducts();
@@ -143,13 +146,16 @@ const Rent = () => {
                 <h1 className="text-4xl font-bold text-white mb-4">Rent Camping Equipment</h1>
                 <p className="text-neutral-400 text-lg">Affordable rentals for your next adventure</p>
               </div>
-              <button
-                onClick={exportToPDF}
-                className="flex items-center gap-2 px-4 py-2 bg-lime-500 text-neutral-900 rounded-lg hover:bg-lime-400 font-medium transition-colors"
-              >
-                <Download size={20} />
-                Export Catalog
-              </button>
+              {/* Catalog export is an admin-only tool */}
+              {isAdmin && (
+                <button
+                  onClick={exportToPDF}
+                  className="flex items-center gap-2 px-4 py-2 bg-lime-500 text-neutral-900 rounded-lg hover:bg-lime-400 font-medium transition-colors"
+                >
+                  <Download size={20} />
+                  Export Catalog
+                </button>
+              )}
             </div>
           </div>
         </div>
