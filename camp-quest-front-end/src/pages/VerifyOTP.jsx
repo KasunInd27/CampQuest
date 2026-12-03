@@ -1,11 +1,13 @@
 // pages/VerifyOTP.jsx
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Shield, ArrowLeft, Loader, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Loader2, RefreshCw } from 'lucide-react';
 import { useFormik } from 'formik';
 import { verifyOTPValidationSchema } from '../utils/authValidations';
 import axios from '../lib/axios';
 import toast from 'react-hot-toast';
+import { AuthShell, AuthFieldError, AuthSubmitButton } from '../components/auth/AuthKit';
+import { authLinkClass } from '../components/auth/authStyles';
 
 const VerifyOTP = () => {
   const navigate = useNavigate();
@@ -114,110 +116,105 @@ const VerifyOTP = () => {
 
   const otpArray = formik.values.otp.padEnd(6, ' ').split('');
 
+  const otpInvalid = Boolean(formik.touched.otp && formik.errors.otp);
+
   return (
-    <div className="min-h-screen bg-neutral-900 flex items-center justify-center px-4">
-      <div className="max-w-md w-full">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-lime-500/10 rounded-full mb-4">
-            <Shield className="w-8 h-8 text-lime-500" />
-          </div>
-          <h1 className="text-2xl font-bold text-white mb-2">Verify OTP</h1>
-          <p className="text-neutral-400 mb-2">
-            We've sent a 6-digit OTP to
+    <AuthShell
+      title="Verify OTP"
+      description={
+        <>
+          <p>We've sent a 6-digit OTP to</p>
+          <p className="mt-0.5 font-semibold text-night-forest break-all">{email}</p>
+        </>
+      }
+      footer={
+        <Link to="/forgot-password" className={`${authLinkClass} inline-flex items-center gap-1.5`}>
+          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+          Change Email
+        </Link>
+      }
+    >
+      <form onSubmit={formik.handleSubmit} className="space-y-5">
+        <div
+          role="group"
+          aria-labelledby="otp-label"
+          aria-describedby={otpInvalid ? 'otp-error' : undefined}
+        >
+          <p id="otp-label" className="mb-3 text-center text-sm font-medium text-forest-700">
+            Enter 6-digit OTP
           </p>
-          <p className="text-lime-500 font-medium">{email}</p>
+          <div className="mx-auto grid max-w-xs grid-cols-6 gap-2 sm:gap-2.5">
+            {otpArray.map((digit, index) => (
+              <input
+                key={index}
+                ref={(el) => (otpRefs.current[index] = el)}
+                type="text"
+                inputMode="numeric"
+                autoComplete={index === 0 ? 'one-time-code' : 'off'}
+                maxLength="1"
+                aria-label={`Digit ${index + 1} of 6`}
+                aria-invalid={otpInvalid || undefined}
+                value={digit.trim()}
+                onChange={(e) => handleOTPChange(index, e.target.value)}
+                onKeyDown={(e) => handleKeyDown(index, e)}
+                className={`h-12 sm:h-14 w-full min-w-0 rounded-lg border bg-white text-center text-xl font-semibold tabular-nums text-night-forest caret-moss transition-[border-color,box-shadow] duration-150 motion-reduce:transition-none focus:outline-none focus:ring-4 ${
+                  otpInvalid
+                    ? 'border-red-600 focus:border-red-600 focus:ring-red-500/15'
+                    : 'border-paper-field-border hover:border-forest-600 focus:border-moss focus:ring-trail-lime/30'
+                }`}
+              />
+            ))}
+          </div>
+          {otpInvalid && (
+            <AuthFieldError id="otp-error" spacing="mt-2 justify-center">
+              {formik.errors.otp}
+            </AuthFieldError>
+          )}
         </div>
 
-        {/* Form */}
-        <div className="bg-neutral-800 rounded-lg p-6 shadow-xl">
-          <form onSubmit={formik.handleSubmit} className="space-y-6">
-            {/* OTP Input */}
-            <div>
-              <label className="block text-sm font-medium text-neutral-300 mb-4 text-center">
-                Enter 6-digit OTP
-              </label>
-              <div className="flex gap-2 justify-center mb-2">
-                {otpArray.map((digit, index) => (
-                  <input
-                    key={index}
-                    ref={(el) => (otpRefs.current[index] = el)}
-                    type="text"
-                    maxLength="1"
-                    value={digit.trim()}
-                    onChange={(e) => handleOTPChange(index, e.target.value)}
-                    onKeyDown={(e) => handleKeyDown(index, e)}
-                    className={`w-12 h-12 text-center text-xl font-bold bg-neutral-700 border rounded-lg text-white focus:outline-none focus:border-lime-500 ${formik.touched.otp && formik.errors.otp ? 'border-red-500' : 'border-neutral-600'
-                      }`}
-                  />
-                ))}
-              </div>
-              {formik.touched.otp && formik.errors.otp && (
-                <p className="text-sm text-red-400 text-center">{formik.errors.otp}</p>
-              )}
-            </div>
+        <p className="text-center text-sm" aria-live="polite">
+          {!canResend ? (
+            <span className="text-paper-muted">
+              OTP expires in{' '}
+              <span className="font-semibold tabular-nums text-moss">{formatTime(timeLeft)}</span>
+            </span>
+          ) : (
+            <span className="font-medium text-red-700">OTP has expired</span>
+          )}
+        </p>
 
-            {/* Timer */}
-            <div className="text-center">
-              {!canResend ? (
-                <p className="text-neutral-400">
-                  OTP expires in: <span className="text-lime-500 font-medium">{formatTime(timeLeft)}</span>
-                </p>
-              ) : (
-                <p className="text-red-400">OTP has expired</p>
-              )}
-            </div>
+        <AuthSubmitButton
+          loading={loading}
+          disabled={loading || !formik.isValid || formik.values.otp.length !== 6}
+          loadingText="Verifying..."
+        >
+          Verify OTP
+        </AuthSubmitButton>
+      </form>
 
-            {/* Submit Button */}
-            <button
-              type="submit"
-              disabled={loading || !formik.isValid || formik.values.otp.length !== 6}
-              className="w-full bg-lime-500 text-neutral-900 py-3 rounded-lg font-medium hover:bg-lime-400 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-            >
-              {loading ? (
-                <>
-                  <Loader className="animate-spin" size={20} />
-                  Verifying...
-                </>
-              ) : (
-                'Verify OTP'
-              )}
-            </button>
-          </form>
-
-          {/* Resend OTP */}
-          <div className="mt-6 text-center">
-            {canResend ? (
-              <button
-                onClick={handleResendOTP}
-                disabled={resendLoading}
-                className="inline-flex items-center gap-2 text-lime-500 hover:text-lime-400 transition-colors disabled:opacity-50"
-              >
-                {resendLoading ? (
-                  <Loader className="animate-spin" size={16} />
-                ) : (
-                  <RefreshCw size={16} />
-                )}
-                Resend OTP
-              </button>
+      <div className="mt-5 text-center text-sm">
+        {canResend ? (
+          <button
+            type="button"
+            onClick={handleResendOTP}
+            disabled={resendLoading}
+            className={`${authLinkClass} inline-flex items-center gap-1.5 min-h-11 px-2 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60`}
+          >
+            {resendLoading ? (
+              <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
             ) : (
-              <p className="text-neutral-500">Didn't receive OTP? Wait {formatTime(timeLeft)} to resend</p>
+              <RefreshCw className="w-4 h-4" aria-hidden="true" />
             )}
-          </div>
-
-          {/* Back Button */}
-          <div className="mt-4 text-center">
-            <Link
-              to="/forgot-password"
-              className="inline-flex items-center gap-2 text-neutral-400 hover:text-lime-500 transition-colors"
-            >
-              <ArrowLeft size={16} />
-              Change Email
-            </Link>
-          </div>
-        </div>
+            Resend OTP
+          </button>
+        ) : (
+          <p className="text-paper-muted">
+            Didn't receive the OTP? You can resend in{' '}
+            <span className="tabular-nums">{formatTime(timeLeft)}</span>
+          </p>
+        )}
       </div>
-    </div>
+    </AuthShell>
   );
 };
 

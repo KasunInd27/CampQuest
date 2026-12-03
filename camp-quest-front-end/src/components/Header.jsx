@@ -1,21 +1,45 @@
-// components/Header.jsx
-import React, { useState } from 'react';
-import { useAuth } from '../context/AuthContext';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import {
+  ShoppingCart,
+  Menu,
+  X,
+  ChevronDown,
+  LayoutDashboard,
+  LogOut,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
+import { cn } from '../lib/cn';
+import {
+  BrandLogo,
+  Button,
+  Dropdown,
+  DropdownHeader,
+  DropdownDivider,
+  DropdownItem,
+} from './ui';
+
+const NAV_ITEMS = [
+  { path: '/', label: 'Home' },
+  { path: '/rent', label: 'Rent' },
+  { path: '/shop', label: 'Shop' },
+  { path: '/blog', label: 'Blog' },
+  { path: '/about', label: 'About' },
+  { path: '/support', label: 'Support' },
+];
 
 export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const { user, logout } = useAuth();
   const { getCartCount } = useCart();
   const location = useLocation();
-  const cartCount = getCartCount();
-  
-  // Derive authentication state from user
-  const isAuthenticated = !!user;
 
-  // Function to check if a path is active
+  const cartCount = getCartCount();
+  const isAuthenticated = Boolean(user);
+  const dashboardRoute = user?.role === 'admin' ? '/admin/dashboard' : '/dashboard';
+  const userInitial = user?.name?.charAt(0).toUpperCase() || 'U';
+
   const isActivePath = (path) => {
     if (path === '/') {
       return location.pathname === '/';
@@ -23,336 +47,291 @@ export default function Header() {
     return location.pathname.startsWith(path);
   };
 
-  const toggleMenu = () => {
-    setIsMenuOpen(!isMenuOpen);
-  };
+  // Close mobile menu when route changes
+  useEffect(() => {
+    setIsMenuOpen(false);
+  }, [location.pathname]);
 
-  const toggleUserMenu = () => {
-    setIsUserMenuOpen(!isUserMenuOpen);
-  };
+  // Close mobile menu with Escape
+  useEffect(() => {
+    if (!isMenuOpen) return undefined;
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setIsMenuOpen(false);
+        // Menu content unmounts; keep keyboard focus on the toggle
+        document.querySelector('[aria-controls="mobile-primary-nav"]')?.focus();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isMenuOpen]);
 
   const handleLogout = async () => {
     try {
       await logout();
-      setIsUserMenuOpen(false);
+      setIsMenuOpen(false);
     } catch (error) {
       console.error('Logout error:', error);
     }
   };
 
-  const CartButton = () => (
-    <Link to="/cart" className="relative p-2 text-[#8BE13B] hover:bg-gray-800 rounded-lg transition-colors duration-300" aria-label="Shopping cart">
-      <svg className="w-5 h-5 xl:w-6 xl:h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M9 22C9.55228 22 10 21.5523 10 21C10 20.4477 9.55228 20 9 20C8.44772 20 8 20.4477 8 21C8 21.5523 8.44772 22 9 22Z"></path>
-        <path d="M20 22C20.5523 22 21 21.5523 21 21C21 20.4477 20.5523 20 20 20C19.4477 20 19 20.4477 19 21C19 21.5523 19.4477 22 20 22Z"></path>
-        <path d="M1 1H5L7.68 14.39C7.77144 14.8504 8.02191 15.264 8.38755 15.5583C8.75318 15.8526 9.2107 16.009 9.68 16H19.4C19.8693 16.009 20.3268 15.8526 20.6925 15.5583C21.0581 15.264 21.3086 14.8504 21.4 14.39L23 6H6"></path>
-      </svg>
+  const renderCartLink = () => (
+    <Link
+      to="/cart"
+      aria-label={
+        cartCount > 0
+          ? `Shopping cart, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}`
+          : 'Shopping cart'
+      }
+      className={cn(
+        'relative inline-flex items-center justify-center min-w-11 min-h-11 p-2 rounded-lg',
+        'text-trail-lime hover:bg-forest-700/80 transition-colors duration-200',
+        'focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2'
+      )}
+    >
+      <ShoppingCart className="w-5 h-5 xl:w-6 xl:h-6" aria-hidden="true" />
       {cartCount > 0 && (
-        <span className="absolute -top-1 -right-1 bg-[#8BE13B] text-[#1A1A1A] text-xs font-bold w-5 h-5 flex items-center justify-center rounded-full">
+        <span className="absolute top-1 right-1 bg-trail-lime text-night-forest text-[11px] font-bold min-w-5 h-5 px-1 flex items-center justify-center rounded-full shadow-[var(--shadow-sm)] tabular-nums">
           {cartCount}
         </span>
       )}
     </Link>
   );
 
-  // Determine dashboard route based on user role
-  const getDashboardRoute = () => {
-    if (user?.role === 'admin') {
-      return '/admin/dashboard';
-    }
-    return '/dashboard';
-  };
-
-  // Navigation items
-  const navItems = [
-    { path: '/', label: 'Home' },
-    { path: '/rent', label: 'Rent' },
-    { path: '/shop', label: 'Shop' },
-    { path: '/blog', label: 'Blog' },
-    { path: '/about', label: 'About' },
-    { path: '/support', label: 'Support' }
-  ];
-
   return (
-    <header className="sticky top-0 z-[9999] bg-[#1A1A1A] text-white shadow-lg">
+    <header className="sticky top-0 z-[var(--cq-z-header)] bg-night-forest/95 backdrop-blur-md border-b border-border/70 text-warm-paper shadow-[var(--shadow-md)]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16 lg:h-20">
-          {/* Logo */}
-          <div className="flex items-center flex-shrink-0">
-            <Link to="/" className="flex items-center">
-              <span className="text-[#8BE13B] text-2xl lg:text-3xl font-bold">Camp</span>
-              <span className="text-white text-2xl lg:text-3xl font-bold">Quest</span>
-            </Link>
+        <div className="flex items-center justify-between h-16 lg:h-20 gap-4">
+          {/* Brand Logo */}
+          <div className="flex items-center shrink-0">
+            <BrandLogo to="/" presentation="navbar" />
           </div>
 
           {/* Desktop Navigation */}
-          <nav className="hidden lg:flex items-center space-x-8 xl:space-x-12">
-            {navItems.map((item) => (
-              <Link
-                key={item.path}
-                to={item.path}
-                className={`relative font-medium transition-colors duration-300 text-sm xl:text-base pb-1 ${
-                  isActivePath(item.path)
-                    ? 'text-[#8BE13B]'
-                    : 'text-gray-300 hover:text-[#8BE13B]'
-                }`}
-              >
-                {item.label}
-                {isActivePath(item.path) && (
-                  <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#8BE13B]"></span>
-                )}
-              </Link>
-            ))}
+          <nav
+            aria-label="Primary navigation"
+            className="hidden lg:flex items-center gap-7 xl:gap-10"
+          >
+            {NAV_ITEMS.map((item) => {
+              const active = isActivePath(item.path);
+              return (
+                <Link
+                  key={item.path}
+                  to={item.path}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'relative py-2 text-sm xl:text-base font-medium transition-colors duration-200',
+                    'focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-4 rounded-sm',
+                    active
+                      ? 'text-trail-lime'
+                      : 'text-text-secondary hover:text-trail-lime'
+                  )}
+                >
+                  {item.label}
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-trail-lime"
+                    />
+                  )}
+                </Link>
+              );
+            })}
           </nav>
 
           {/* Desktop User Actions */}
-          <div className="hidden lg:flex items-center space-x-4 xl:space-x-6">
-            {/* Cart Button */}
-            <CartButton/>
+          <div className="hidden lg:flex items-center gap-3 xl:gap-4 shrink-0">
+            {renderCartLink()}
 
-            {/* Authentication Buttons / User Menu */}
             {!isAuthenticated ? (
-              <div className="flex items-center space-x-3">
-                <Link 
-                  to="/login" 
-                  className="px-4 py-2 text-gray-300 hover:text-[#8BE13B] font-medium transition-colors duration-300 text-sm xl:text-base"
+              <div className="flex items-center gap-2.5">
+                <Button
+                  as={Link}
+                  to="/login"
+                  variant="ghost"
+                  size="md"
+                  className="text-text-secondary hover:text-trail-lime"
                 >
                   Sign In
-                </Link>
-                <Link 
-                  to="/register" 
-                  className="px-4 py-2 bg-[#8BE13B] text-[#1A1A1A] hover:bg-[#7acc32] font-medium rounded-lg transition-colors duration-300 text-sm xl:text-base"
-                >
+                </Button>
+                <Button as={Link} to="/register" variant="primary" size="md">
                   Sign Up
-                </Link>
+                </Button>
               </div>
             ) : (
-              <div className="relative">
-                <button 
-                  onClick={toggleUserMenu}
-                  className="flex items-center space-x-2 p-2 text-gray-300 hover:text-[#8BE13B] hover:bg-gray-800 rounded-lg transition-colors duration-300"
-                  aria-label="User menu"
-                >
-                  <div className="w-8 h-8 bg-[#8BE13B] text-[#1A1A1A] rounded-full flex items-center justify-center font-bold text-sm">
-                    {user?.name?.charAt(0).toUpperCase() || 'U'}
-                  </div>
-                  <span className="hidden xl:block text-sm font-medium">{user?.name}</span>
-                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="6,9 12,15 18,9"></polyline>
-                  </svg>
-                </button>
-                
-                {/* User Dropdown Menu */}
-                {isUserMenuOpen && (
-                  <div className="absolute right-0 mt-2 w-48 bg-[#242424] border border-gray-700 rounded-lg shadow-lg py-2 z-50">
-                    <Link 
-                      to={getDashboardRoute()} 
-                      className="block px-4 py-2 text-gray-300 hover:text-[#8BE13B] hover:bg-gray-800 transition-colors duration-300"
-                      onClick={() => setIsUserMenuOpen(false)}
-                    >
-                      <div className="flex items-center space-x-2">
-                        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <rect x="3" y="3" width="7" height="7"></rect>
-                          <rect x="14" y="3" width="7" height="7"></rect>
-                          <rect x="14" y="14" width="7" height="7"></rect>
-                          <rect x="3" y="14" width="7" height="7"></rect>
-                        </svg>
-                        <span>Dashboard</span>
-                      </div>
-                    </Link>
-                    <hr className="border-gray-700 my-2" />
-                    <button 
-                      onClick={handleLogout}
-                      className="block w-full text-left px-4 py-2 text-gray-300 hover:text-red-400 hover:bg-gray-800 transition-colors duration-300"
-                    >
-                      <div className="flex items-center space-x-2">
-                        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-                          <polyline points="16,17 21,12 16,7"></polyline>
-                          <line x1="21" y1="12" x2="9" y2="12"></line>
-                        </svg>
-                        <span>Sign Out</span>
-                      </div>
-                    </button>
-                  </div>
+              <Dropdown
+                align="right"
+                widthClass="w-56"
+                trigger={({ open }) => (
+                  <button
+                    type="button"
+                    aria-label="User menu"
+                    className={cn(
+                      'inline-flex items-center gap-2.5 min-h-11 px-2.5 py-1.5 rounded-lg',
+                      'text-text-secondary hover:text-warm-paper hover:bg-forest-700/80',
+                      'transition-colors duration-200 cursor-pointer'
+                    )}
+                  >
+                    <span className="w-8 h-8 rounded-full bg-trail-lime text-night-forest flex items-center justify-center font-bold text-sm shrink-0">
+                      {userInitial}
+                    </span>
+                    <span className="hidden xl:block text-sm font-medium max-w-[9rem] truncate text-warm-paper">
+                      {user?.name}
+                    </span>
+                    <ChevronDown
+                      className={cn(
+                        'w-4 h-4 transition-transform duration-200 motion-reduce:transition-none',
+                        open && 'rotate-180'
+                      )}
+                      aria-hidden="true"
+                    />
+                  </button>
                 )}
-              </div>
+              >
+                <DropdownHeader>
+                  <p className="text-sm font-semibold text-warm-paper truncate">
+                    {user?.name}
+                  </p>
+                  <p className="text-xs text-text-muted truncate">{user?.email}</p>
+                </DropdownHeader>
+                <DropdownItem
+                  to={dashboardRoute}
+                  icon={<LayoutDashboard className="w-4 h-4" />}
+                >
+                  Dashboard
+                </DropdownItem>
+                <DropdownDivider />
+                <DropdownItem
+                  onClick={handleLogout}
+                  tone="danger"
+                  icon={<LogOut className="w-4 h-4" />}
+                >
+                  Sign Out
+                </DropdownItem>
+              </Dropdown>
             )}
           </div>
 
-          {/* Mobile cart and menu button */}
-          <div className="flex items-center space-x-3 lg:hidden">
-            <CartButton/>
-            
-            <button 
-              onClick={toggleMenu} 
-              className="p-2 text-gray-300 hover:text-[#8BE13B] hover:bg-gray-800 rounded-lg transition-colors duration-300" 
-              aria-label="Toggle menu"
+          {/* Mobile Cart & Menu Button */}
+          <div className="flex items-center gap-1.5 lg:hidden shrink-0">
+            {renderCartLink()}
+
+            <button
+              type="button"
+              onClick={() => setIsMenuOpen((prev) => !prev)}
+              aria-expanded={isMenuOpen}
+              aria-controls="mobile-primary-nav"
+              aria-label={isMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              className={cn(
+                'inline-flex items-center justify-center min-w-11 min-h-11 p-2 rounded-lg',
+                'text-text-secondary hover:text-trail-lime hover:bg-forest-700/80',
+                'transition-colors duration-200 cursor-pointer'
+              )}
             >
               {isMenuOpen ? (
-                <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="18" y1="6" x2="6" y2="18"></line>
-                  <line x1="6" y1="6" x2="18" y2="18"></line>
-                </svg>
+                <X className="w-6 h-6" aria-hidden="true" />
               ) : (
-                <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="3" y1="6" x2="21" y2="6"></line>
-                  <line x1="3" y1="12" x2="21" y2="12"></line>
-                  <line x1="3" y1="18" x2="21" y2="18"></line>
-                </svg>
+                <Menu className="w-6 h-6" aria-hidden="true" />
               )}
             </button>
           </div>
         </div>
       </div>
 
-      {/* Mobile Navigation */}
-      <div className={`lg:hidden transition-all duration-300 ease-in-out ${isMenuOpen ? 'max-h-[800px] overflow-y-auto opacity-100' : 'max-h-0 opacity-0 overflow-hidden'}`}>
-        <div className="bg-[#242424] border-t border-gray-700">
-          {/* Mobile Navigation Links */}
-          <div className="px-4 py-3 space-y-1">
-            {navItems.map((item) => (
-              <Link
-                key={item.path}
-                to={item.path}
-                onClick={() => setIsMenuOpen(false)}
-                className={`block px-3 py-3 font-medium transition-colors duration-300 rounded ${
-                  isActivePath(item.path)
-                    ? 'text-[#8BE13B] border-l-4 border-[#8BE13B] bg-gray-800/50 rounded-r'
-                    : 'text-gray-300 hover:text-[#8BE13B] hover:bg-gray-800/50'
-                }`}
-              >
-                {item.label}
-              </Link>
-            ))}
-          </div>
-          
-          {/* Mobile Actions */}
-          <div className="px-4 py-4 border-t border-gray-700">
-            {!isAuthenticated ? (
-              <div className="space-y-3">
-                <Link 
-                  to="/login" 
+      {/* Mobile Navigation Drawer Panel */}
+      {isMenuOpen && (
+        <div
+          id="mobile-primary-nav"
+          className="lg:hidden bg-surface border-t border-border shadow-[var(--shadow-xl)] max-h-[calc(100svh-4rem)] overflow-y-auto"
+        >
+          <nav aria-label="Mobile navigation" className="px-4 py-3 space-y-1">
+            {NAV_ITEMS.map((item) => {
+              const active = isActivePath(item.path);
+              return (
+                <Link
+                  key={item.path}
+                  to={item.path}
+                  aria-current={active ? 'page' : undefined}
                   onClick={() => setIsMenuOpen(false)}
-                  className="block w-full text-center px-4 py-3 text-gray-300 hover:text-[#8BE13B] hover:bg-gray-800 rounded-lg transition-colors duration-300 font-medium"
+                  className={cn(
+                    'flex items-center min-h-11 px-3.5 py-2.5 rounded-lg text-base font-medium transition-colors duration-150',
+                    active
+                      ? 'text-trail-lime bg-forest-700/80 border-l-4 border-trail-lime'
+                      : 'text-text-secondary hover:text-trail-lime hover:bg-forest-700/50'
+                  )}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </nav>
+
+          <div className="px-4 py-4 border-t border-border">
+            {!isAuthenticated ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Button
+                  as={Link}
+                  to="/login"
+                  variant="secondary"
+                  fullWidth
+                  onClick={() => setIsMenuOpen(false)}
                 >
                   Sign In
-                </Link>
-                <Link 
-                  to="/register" 
+                </Button>
+                <Button
+                  as={Link}
+                  to="/register"
+                  variant="primary"
+                  fullWidth
                   onClick={() => setIsMenuOpen(false)}
-                  className="block w-full text-center px-4 py-3 bg-[#8BE13B] text-[#1A1A1A] hover:bg-[#7acc32] rounded-lg transition-colors duration-300 font-medium"
                 >
                   Sign Up
-                </Link>
+                </Button>
               </div>
             ) : (
               <div className="space-y-3">
-                <div className="flex items-center space-x-3 px-3 py-2 bg-gray-800/50 rounded-lg">
-                  <div className="w-10 h-10 bg-[#8BE13B] text-[#1A1A1A] rounded-full flex items-center justify-center font-bold">
-                    {user?.name?.charAt(0).toUpperCase() || 'U'}
+                <div className="flex items-center gap-3 px-3.5 py-2.5 bg-forest-700/60 border border-border rounded-xl">
+                  <div className="w-10 h-10 bg-trail-lime text-night-forest rounded-full flex items-center justify-center font-bold shrink-0">
+                    {userInitial}
                   </div>
-                  <div>
-                    <div className="text-[#8BE13B] font-medium">{user?.name}</div>
-                    <div className="text-gray-400 text-sm">{user?.email}</div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-trail-lime truncate">
+                      {user?.name}
+                    </p>
+                    <p className="text-xs text-text-muted truncate">
+                      {user?.email}
+                    </p>
                   </div>
                 </div>
-                <Link 
-                  to={getDashboardRoute()} 
+
+                <Link
+                  to={dashboardRoute}
                   onClick={() => setIsMenuOpen(false)}
-                  className={`flex items-center px-3 py-2 rounded transition-colors duration-300 ${
-                    isActivePath(getDashboardRoute())
-                      ? 'text-[#8BE13B] bg-gray-800'
-                      : 'text-gray-300 hover:text-[#8BE13B] hover:bg-gray-800'
-                  }`}
+                  className={cn(
+                    'flex items-center gap-2.5 min-h-11 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors',
+                    isActivePath(dashboardRoute)
+                      ? 'text-trail-lime bg-forest-700'
+                      : 'text-text-secondary hover:text-trail-lime hover:bg-forest-700/60'
+                  )}
                 >
-                  <svg className="w-4 h-4 mr-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="3" y="3" width="7" height="7"></rect>
-                    <rect x="14" y="3" width="7" height="7"></rect>
-                    <rect x="14" y="14" width="7" height="7"></rect>
-                    <rect x="3" y="14" width="7" height="7"></rect>
-                  </svg>
-                  Dashboard
+                  <LayoutDashboard className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Dashboard</span>
                 </Link>
-                <Link 
-                  to="/profile" 
-                  onClick={() => setIsMenuOpen(false)}
-                  className={`flex items-center px-3 py-2 rounded transition-colors duration-300 ${
-                    isActivePath('/profile')
-                      ? 'text-[#8BE13B] bg-gray-800'
-                      : 'text-gray-300 hover:text-[#8BE13B] hover:bg-gray-800'
-                  }`}
-                >
-                  <svg className="w-4 h-4 mr-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="12" cy="7" r="4"></circle>
-                  </svg>
-                  Profile
-                </Link>
-                <Link 
-                  to="/orders" 
-                  onClick={() => setIsMenuOpen(false)}
-                  className={`flex items-center px-3 py-2 rounded transition-colors duration-300 ${
-                    isActivePath('/orders')
-                      ? 'text-[#8BE13B] bg-gray-800'
-                      : 'text-gray-300 hover:text-[#8BE13B] hover:bg-gray-800'
-                  }`}
-                >
-                  <svg className="w-4 h-4 mr-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
-                    <rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect>
-                  </svg>
-                  My Orders
-                </Link>
-                <Link 
-                  to="/settings" 
-                  onClick={() => setIsMenuOpen(false)}
-                  className={`flex items-center px-3 py-2 rounded transition-colors duration-300 ${
-                    isActivePath('/settings')
-                      ? 'text-[#8BE13B] bg-gray-800'
-                      : 'text-gray-300 hover:text-[#8BE13B] hover:bg-gray-800'
-                  }`}
-                >
-                  <svg className="w-4 h-4 mr-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="12" cy="12" r="3"></circle>
-                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1 1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-                  </svg>
-                  Settings
-                </Link>
-                <button 
+
+                <button
+                  type="button"
                   onClick={handleLogout}
-                  className="flex items-center w-full text-left px-3 py-2 text-gray-300 hover:text-red-400 hover:bg-gray-800 rounded transition-colors duration-300"
+                  className="flex items-center gap-2.5 w-full min-h-11 px-3.5 py-2.5 rounded-lg text-sm font-medium text-red-300 hover:bg-danger/15 hover:text-red-200 transition-colors cursor-pointer"
                 >
-                  <svg className="w-4 h-4 mr-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-                    <polyline points="16,17 21,12 16,7"></polyline>
-                    <line x1="21" y1="12" x2="9" y2="12"></line>
-                  </svg>
-                  Sign Out
+                  <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Sign Out</span>
                 </button>
               </div>
             )}
           </div>
-
-          {/* Mobile Search */}
-          <div className="px-4 py-3 border-t border-gray-700">
-            <button className="flex items-center justify-center w-full p-3 text-gray-300 hover:text-[#8BE13B] hover:bg-gray-800 rounded-lg transition-colors duration-300">
-              <svg className="w-5 h-5 mr-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="11" cy="11" r="8"></circle>
-                <path d="m21 21-4.35-4.35"></path>
-              </svg>
-              Search
-            </button>
-          </div>
         </div>
-      </div>
-
-      {/* Overlay for user menu */}
-      {isUserMenuOpen && (
-        <div 
-          className="fixed inset-0 z-40" 
-          onClick={() => setIsUserMenuOpen(false)}
-        />
       )}
     </header>
   );

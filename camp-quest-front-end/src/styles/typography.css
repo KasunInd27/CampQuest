@@ -1,0 +1,158 @@
+/*
+ * Basecamp Typography & Base Document Rules
+ * Applies consistent editorial headings, readable body copy, focus indicators,
+ * and reduced-motion behavior across public, account, and admin interfaces.
+ */
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--cq-bg);
+    color: var(--cq-text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    font-size: var(--cq-text-base);
+    line-height: var(--cq-leading-normal);
+    background-color: var(--cq-bg);
+    color: var(--cq-text-primary);
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    letter-spacing: var(--cq-tracking-tight);
+    text-wrap: balance;
+  }
+
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: var(--cq-focus-outline);
+    outline-offset: var(--cq-focus-offset);
+  }
+}
+
+/* Editorial typography classes for consistent cross-surface hierarchy */
+.cq-heading-display {
+  font-family: var(--font-display);
+  font-size: var(--cq-text-display);
+  font-weight: 700;
+  line-height: var(--cq-leading-tight);
+  letter-spacing: var(--cq-tracking-tight);
+  text-wrap: balance;
+}
+
+.cq-heading-1 {
+  font-family: var(--font-display);
+  font-size: var(--cq-text-4xl);
+  font-weight: 700;
+  line-height: var(--cq-leading-tight);
+  letter-spacing: var(--cq-tracking-tight);
+}
+
+.cq-heading-2 {
+  font-family: var(--font-display);
+  font-size: var(--cq-text-3xl);
+  font-weight: 700;
+  line-height: var(--cq-leading-snug);
+  letter-spacing: var(--cq-tracking-tight);
+}
+
+.cq-heading-3 {
+  font-family: var(--font-display);
+  font-size: var(--cq-text-xl);
+  font-weight: 600;
+  line-height: var(--cq-leading-snug);
+}
+
+.cq-heading-4 {
+  font-family: var(--font-display);
+  font-size: var(--cq-text-lg);
+  font-weight: 600;
+  line-height: var(--cq-leading-snug);
+}
+
+.cq-eyebrow {
+  font-size: var(--cq-text-xs);
+  font-weight: 700;
+  letter-spacing: var(--cq-tracking-wider);
+  text-transform: uppercase;
+  line-height: 1.2;
+}
+
+.cq-body {
+  font-size: var(--cq-text-base);
+  line-height: var(--cq-leading-normal);
+  color: var(--cq-text-secondary);
+}
+
+.cq-body-sm {
+  font-size: var(--cq-text-sm);
+  line-height: var(--cq-leading-normal);
+  color: var(--cq-text-secondary);
+}
+
+.cq-caption {
+  font-size: var(--cq-text-xs);
+  line-height: var(--cq-leading-normal);
+  color: var(--cq-text-muted);
+}
+
+.cq-skip-link {
+  position: fixed;
+  top: -100%;
+  left: 1rem;
+  z-index: var(--cq-z-toast);
+  padding: 0.625rem 1rem;
+  border-radius: var(--radius-md);
+  background-color: var(--cq-primary);
+  color: var(--cq-primary-fg);
+  font-size: var(--cq-text-sm);
+  font-weight: 700;
+  box-shadow: var(--shadow-lg);
+  transition: top var(--cq-duration-fast) var(--cq-ease-standard);
+}
+
+.cq-skip-link:focus {
+  top: 1rem;
+}
+
+/* Light-surface helper when a section uses Warm Paper */
+.cq-surface-paper {
+  background-color: var(--cq-paper-bg);
+  color: var(--cq-paper-text-primary);
+  --cq-bg: var(--cq-paper-bg);
+  --cq-surface: var(--cq-paper-surface);
+  --cq-border: var(--cq-paper-border);
+  --cq-text-primary: var(--cq-paper-text-primary);
+  --cq-text-secondary: var(--cq-paper-text-secondary);
+}
+
+/* Authentication card (Warm Paper surface).
+ * - Native controls (checkbox, autofill, caret) render in light mode instead of
+ *   inheriting the global dark color-scheme, which made them look disabled.
+ * - Trail Lime focus rings are ~1.6:1 on paper, so focus indicators inside the
+ *   card switch to Moss (4.6:1). */
+.cq-auth-card {
+  color-scheme: light;
+  --color-focus-ring: var(--color-moss);
+  --cq-focus-ring: var(--color-moss);
+  --cq-focus-outline: 2px solid var(--color-moss);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
+
+  .cq-skip-link {
+    transition: none;
+  }
+}

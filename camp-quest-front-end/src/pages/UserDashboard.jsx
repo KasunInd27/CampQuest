@@ -1,20 +1,22 @@
 // pages/UserDashboard.jsx
 import React, { useState } from 'react'
-import { User, Lock, Trash2, Save, AlertTriangle, Mail, Phone, MapPin, FileText, Calendar, Shield, Settings, Activity, Ticket, MessageSquare, Mountain, Edit, Key, UserX, Package, Menu, X } from 'lucide-react'
+import { User, Lock, Save, AlertTriangle, Mail, Phone, MapPin, Calendar, Shield, Activity, Ticket, MessageSquare, Edit, Key, UserX, Package } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import { useCart } from '../context/CartContext'
 import toast from 'react-hot-toast'
 import axios from '../lib/axios'
 import { useFormik } from 'formik'
 import * as Yup from 'yup'
 import Orders from '../components/Orders'
 import UserSupport from './UserSupport'
+import { AccountLayout } from '../components/layouts'
 
 const UserDashboard = () => {
-  const { user, checkAuth } = useAuth()
+  const { user, checkAuth, logout } = useAuth()
+  const { getCartCount } = useCart()
   const [activeSection, setActiveSection] = useState('overview')
   const [loading, setLoading] = useState(false)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
-  const [sidebarOpen, setSidebarOpen] = useState(false)
 
   // Validation Schemas
   const profileValidationSchema = Yup.object({
@@ -141,65 +143,15 @@ const UserDashboard = () => {
   ]
 
   return (
-    <div className="min-h-screen bg-neutral-800 flex flex-col md:flex-row">
-      {/* Mobile Header */}
-      <div className="md:hidden bg-neutral-900 border-b border-neutral-700 h-16 flex items-center justify-between px-4 sticky top-0 z-40">
-        <div className="flex items-center">
-          <div className="w-8 h-8 bg-blue-500 rounded-lg flex items-center justify-center mr-2">
-            <Mountain className="w-5 h-5 text-white" />
-          </div>
-          <h1 className="text-lg font-bold text-white">CampQuest</h1>
-        </div>
-        <button
-          onClick={() => setSidebarOpen(!sidebarOpen)}
-          className="p-2 text-neutral-400 hover:text-white rounded-md transition-colors"
-        >
-          {sidebarOpen ? <X size={24} /> : <Menu size={24} />}
-        </button>
-      </div>
-
-      {/* Sidebar Overlay (Mobile) */}
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 bg-black/50 z-40 md:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
-
-      {/* Sidebar */}
-      <div className={`fixed md:sticky top-0 left-0 h-full md:min-h-screen z-50 w-64 bg-neutral-900 border-r border-neutral-700 transform transition-transform duration-300 ease-in-out md:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
-        <div className="p-6 overflow-y-auto h-full">
-          <div className="hidden md:flex items-center mb-8">
-            <div className="w-10 h-10 bg-blue-500 rounded-lg flex items-center justify-center mr-3">
-              <Mountain className="w-6 h-6 text-white" />
-            </div>
-            <h1 className="text-xl font-bold text-white">CampQuest</h1>
-          </div>
-
-          <nav className="space-y-2">
-            {menuItems.map((item) => (
-              <button
-                key={item.id}
-                onClick={() => {
-                  setActiveSection(item.id)
-                  setSidebarOpen(false)
-                }}
-                className={`w-full flex items-center px-4 py-3 text-sm font-medium rounded-lg transition-colors ${activeSection === item.id
-                  ? 'bg-lime-500 text-black'
-                  : 'text-neutral-300 hover:bg-neutral-800 hover:text-white'
-                  }`}
-              >
-                <item.icon className="w-5 h-5 mr-3" />
-                {item.label}
-              </button>
-            ))}
-          </nav>
-        </div>
-      </div>
-
-      {/* Main Content */}
-      <div className="flex-col flex-1 overflow-hidden min-w-0 w-full relative">
-        <main className="flex-1 overflow-y-auto w-full p-4 md:p-6 mb-16 md:mb-0">
+    <AccountLayout
+      navItems={menuItems}
+      activeItem={activeSection}
+      onSelect={setActiveSection}
+      user={user}
+      onLogout={logout}
+      cartCount={getCartCount()}
+    >
+      <div className="w-full relative">
           {activeSection === 'overview' && (
             <div className="space-y-6">
               <h1 className="text-2xl font-bold text-white">Welcome back, {user?.name}!</h1>
@@ -612,9 +564,7 @@ const UserDashboard = () => {
               </div>
             </div>
           )}
-        </main>
       </div>
-
       {/* Delete Confirmation Modal */}
       {showDeleteModal && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
@@ -662,7 +612,7 @@ const UserDashboard = () => {
           </div>
         </div>
       )}
-    </div>
+    </AccountLayout>
   )
 }
 

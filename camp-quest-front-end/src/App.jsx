@@ -1,5 +1,5 @@
 import { Routes, Route } from 'react-router-dom';
-import Layout from './components/Layout';
+import { PublicLayout, AdminLayout } from './components/layouts';
 import Home from './pages/Home';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -7,7 +7,6 @@ import UserDashboard from './pages/UserDashboard';
 import AdminDashboard from './pages/AdminDashboard';
 import ProtectedRoute from './components/ProtectedRoute';
 import SupportPage from './pages/SupportPage';
-import { AdminLayout } from './components/AdminLayout';
 import PackageDetails from './pages/PackageDetails';
 import Packages from './pages/Packages';
 import Categories from './pages/Categories';
@@ -35,13 +34,31 @@ import DeliveryPolicy from './pages/DeliveryPolicy';
 import RentalTerms from './pages/RentalTerms';
 import PrivacyPolicy from './pages/PrivacyPolicy';
 import TermsOfService from './pages/TermsOfService';
+
 function App() {
   return (
-    <Layout>
-      <Routes>
+    <Routes>
+      {/* Auth Pages (without public header/footer) */}
+      <Route
+        path="/login"
+        element={
+          <PublicLayout hideHeaderFooter>
+            <Login />
+          </PublicLayout>
+        }
+      />
+      <Route
+        path="/register"
+        element={
+          <PublicLayout hideHeaderFooter>
+            <Register />
+          </PublicLayout>
+        }
+      />
+
+      {/* Public Storefront & Informational Pages */}
+      <Route element={<PublicLayout />}>
         <Route path="/" element={<Home />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
         <Route path="/support" element={<SupportPage />} />
         <Route path="/shop" element={<Shop />} />
         <Route path="/packages/:slug" element={<PackageDetails />} />
@@ -50,8 +67,8 @@ function App() {
         <Route path="/checkout" element={<Checkout />} />
         <Route path="/payment-method" element={<PaymentMethod />} />
         <Route path="/success" element={<Success />} />
-        <Route path='/blog' element={<BlogPosts />} />
-        <Route path='/about' element={<AboutUs />} />
+        <Route path="/blog" element={<BlogPosts />} />
+        <Route path="/about" element={<AboutUs />} />
         <Route path="forgot-password" element={<ForgotPassword />} />
         <Route path="verify-otp" element={<VerifyOTP />} />
         <Route path="/refund-policy" element={<RefundPolicy />} />
@@ -60,38 +77,41 @@ function App() {
         <Route path="/privacy-policy" element={<PrivacyPolicy />} />
         <Route path="/terms-of-service" element={<TermsOfService />} />
         <Route path="reset-password" element={<ResetPassword />} />
+      </Route>
 
-        <Route
-          path="/dashboard"
-          element={
-            <ProtectedRoute>
-              <UserDashboard />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin"
-          element={
-            <ProtectedRoute adminOnly>
-              <AdminLayout />
-            </ProtectedRoute>
-          }
-        >
-          <Route index element={<AdminDashboard />} />
-          <Route path="dashboard" element={<AdminDashboard />} />
-          <Route path="categories" element={<Categories />} />
-          <Route path="packages" element={<Packages />} />
-          <Route path="sales-products" element={<SalesProducts />} />
-          <Route path="rental-products" element={<RentalProducts />} />
-          <Route path="rental-orders" element={<RentalOrders />} />
-          <Route path="sales-orders" element={<SalesOrders />} />
-          <Route path="support-tickets" element={<AdminSupportTickets />} />
-          <Route path="feedback" element={<AdminFeedback />} />
-          <Route path="blog-posts" element={<AdminBlogPosts />} />
-          <Route path="users" element={<UsersList />} />
-        </Route>
-      </Routes>
-    </Layout>
+      {/* Authenticated Customer Account */}
+      <Route
+        path="/dashboard"
+        element={
+          <ProtectedRoute>
+            <UserDashboard />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Admin Portal */}
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute adminOnly>
+            <AdminLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route index element={<AdminDashboard />} />
+        <Route path="dashboard" element={<AdminDashboard />} />
+        <Route path="categories" element={<Categories />} />
+        <Route path="packages" element={<Packages />} />
+        <Route path="sales-products" element={<SalesProducts />} />
+        <Route path="rental-products" element={<RentalProducts />} />
+        <Route path="rental-orders" element={<RentalOrders />} />
+        <Route path="sales-orders" element={<SalesOrders />} />
+        <Route path="support-tickets" element={<AdminSupportTickets />} />
+        <Route path="feedback" element={<AdminFeedback />} />
+        <Route path="blog-posts" element={<AdminBlogPosts />} />
+        <Route path="users" element={<UsersList />} />
+      </Route>
+    </Routes>
   );
 }
 
